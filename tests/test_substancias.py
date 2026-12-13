@@ -19,23 +19,28 @@ def test_grupos_padrao_tem_as_tres_chaves():
     assert set(GRUPOS_PADRAO) == {"Areia", "Brita", "Cascalho/Saibro"}
 
 
-def test_brita_inclui_nomes_decididos_pelo_usuario():
-    brita = set(GRUPOS_PADRAO["Brita"])
-    esperados = {
+def test_brita_conjunto_exato():
+    esperado = {
         "GRANITO", "BASALTO", "GNAISSE", "DIABÁSIO", "MIGMATITO", "GABRO",
         "CHARNOQUITO", "DIORITO", "GRANODIORITO",
         "GRANITO P/ BRITA", "BASALTO P/ BRITA", "DIABÁSIO P/ BRITA",
         "GNAISSE P/ BRITA", "MIGMATITO P/ BRITA", "CALCÁRIO P/ BRITA",
-        "DIORITO P/ BRITA", "BRITA DE GRANITO",
+        "DIORITO P/ BRITA", "GRANODIORITO P/ BRITA", "MONZONITO P/ BRITA",
+        "SIENITO P/ BRITA", "BRITA DE GRANITO",
         "GRANITO GNÁISSICO", "CALCÁRIO", "QUARTZITO", "SIENITO",
     }
-    assert esperados <= brita
+    assert set(GRUPOS_PADRAO["Brita"]) == esperado
 
 
-def test_areia_contem_todos_os_nomes_areia():
-    areia = set(GRUPOS_PADRAO["Areia"])
-    assert all(nome.startswith("AREIA") for nome in areia)
-    assert {"AREIA", "AREIA QUARTZOSA", "AREIA P/ VIDRO", "AREIA FINA"} <= areia
+def test_areia_conjunto_exato():
+    esperado = {
+        "AREIA", "AREIA DE FUNDIÇÃO", "AREIA QUARTZOSA", "AREIA INDUSTRIAL",
+        "AREIA P/ VIDRO", "AREIA COMUM", "AREIA ALUVIONAR", "AREIA LAVADA",
+        "AREIA IN NATURA", "AREIA FLUVIAL", "AREIA P/ FILTROS",
+        "AREIA P/ JATEAMENTO", "AREIA P/ PERFURAÇÃO", "AREIA DE BARRANCO",
+        "AREIA SILICOSA", "AREIA FINA",
+    }
+    assert set(GRUPOS_PADRAO["Areia"]) == esperado
 
 
 def test_areia_monazitica_fica_fora_do_grupo():
