@@ -354,15 +354,19 @@ Contagem: processos ativos com a substância vigente (SCM) / processos no SIGMIN
 - **Areia:** AREIA 55.727 / 50.279; AREIA DE FUNDIÇÃO 224 / 179; AREIA QUARTZOSA 121 / 112;
   AREIA INDUSTRIAL 71 / 55; AREIA P/ VIDRO 58 / 45; AREIA COMUM 14 / 14; AREIA ALUVIONAR 7 / 7;
   AREIA LAVADA 3 / 3; AREIA IN NATURA 2 / 2; AREIA FLUVIAL 2 / 2. Sem processo ativo: AREIA P/ FILTROS,
-  AREIA MONAZÍTICA, AREIA P/ JATEAMENTO, AREIA P/ PERFURAÇÃO, AREIA DE BARRANCO, AREIA SILICOSA, AREIA FINA.
+  AREIA P/ JATEAMENTO, AREIA P/ PERFURAÇÃO, AREIA DE BARRANCO, AREIA SILICOSA, AREIA FINA.
+  **AREIA MONAZÍTICA excluída do grupo** (decisão do coordenador: é areia mineral de terras raras, não
+  material de construção).
 - **Brita** (rochas usadas para brita): GRANITO 24.349 / 17.717; BASALTO 6.966+320 / 4.292;
   GNAISSE 3.826 / 2.561; DIABÁSIO 975 / 812; MIGMATITO 283 / 182; GABRO 202 / 132; CHARNOQUITO 167 / 142;
   DIORITO 117 / 106; GRANODIORITO 109 / 57; GRANITO P/ BRITA 70 / 64; BASALTO P/ BRITA 53 / 46;
   DIABÁSIO P/ BRITA 27 / 23; ANFIBOLITO 16 / 13; ANDESITO 15 / 10; TONALITO 17 / 11; MONZONITO 13 / 10;
   GNAISSE P/ BRITA 13 / 11; BRITA DE GRANITO 6 / 5; CALCÁRIO P/ BRITA 3 / 1; MIGMATITO P/ BRITA 3 / 3;
-  DIORITO P/ BRITA 1 / 1. **Incluídos por decisão do usuário (13/12/2026)**, apesar de terem outros
-  usos: QUARTZITO 10.211+199 / 6.999; CALCÁRIO 12.724 / 6.745; SIENITO 501 / 406.
-  Não decidido: GRANITO GNÁISSICO 2 / 2.
+  DIORITO P/ BRITA 1 / 1. Nomes do grupo sem contagem nesta revisão: GRANODIORITO P/ BRITA,
+  MONZONITO P/ BRITA, SIENITO P/ BRITA (existem em `Substancia.txt`). **Incluídos por decisão do usuário
+  (13/12/2026)**, apesar de terem outros usos: QUARTZITO 10.211+199 / 6.999; CALCÁRIO 12.724 / 6.745;
+  SIENITO 501 / 406. **GRANITO GNÁISSICO 2 / 2 incluído** por decisão do usuário (revisão posterior).
+  Fora do grupo, por decisão do usuário: ANFIBOLITO, ANDESITO, TONALITO e MONZONITO (sem "P/ BRITA").
 - **Cascalho/Saibro:** CASCALHO 19.496 / 8.908; SAIBRO 11.127 / 8.473; LATERITA 396 / 107; SEIXOS 96 / 46;
   SEIXOS ROLADOS 42 / 31; PEDREGULHO 6 / 1; CASCALHO SILICOSO 1 / 1. Fora do grupo (minério):
   CASCALHO DIAMANTÍFERO, CASCALHO AURÍFERO, CASCALHO ESTANÍFERO, LATERITA NIQUELÍFERA/FERRUGINOSA/ALUMINOSA.
