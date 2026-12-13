@@ -386,3 +386,29 @@ Contagem: processos ativos com a substância vigente (SCM) / processos no SIGMIN
 3. Empates de `DTPublicacao` entre títulos do mesmo processo são possíveis; definir desempate na Tarefa 2.
 4. SIGMINE: unir polígonos por `DSProcesso`, `make_valid` nas 499 inválidas, descartar Z.
 5. `DSPublicacaoDOU` só existe a partir de 2008; antes disso a publicação depende só de `\bPUBL\b`.
+
+---
+
+## 7. Carga real (Tarefa 4, 13/12/2026)
+
+`construir_base(BRASIL.zip, microdados-scm.zip, teste.duckdb, hoje=13/12/2026)` com os zips acima,
+num PC Windows 11 de 14 GB:
+
+- **Tempo:** 93 s (duas execuções). **Pico de memória do processo:** 1,9 GiB (working set; 2,1 GiB de commit).
+  Espaço temporário ao lado do destino durante a carga: algumas centenas de MB (CSV UTF-8 filtrados).
+- **Processos:** 262.666 (= processos distintos do SIGMINE). Arquivo final: 403 MB.
+- **Avisos:** só `41 processo(s) do SIGMINE sem dados no Cadastro Mineiro (SCM): selo Sem título`.
+  Nenhuma situação de título desconhecida, nenhuma data ilegível.
+- **Selos:** Vencido 126.964 (48,3%); Sem título 71.328 (27,2%); Válido 42.160 (16,1%);
+  Sem vencimento 22.214 (8,5%). Nenhum `Válido` com vencimento < hoje (o menor é 13/12/2026).
+  - Concessão de Lavra (15.609): Sem vencimento 15.376, Sem título 209, Vencido 24.
+  - Licenciamento (21.883): Vencido 9.875, Válido 8.650, Sem vencimento 3.214, Sem título 144.
+  - Requerimento de Lavra (21.883): Vencido 16.486 (o título é o alvará de pesquisa já vencido),
+    Sem título 3.228, Sem vencimento 2.153, Válido 16.
+- **Tabelas:** titulos 294.384; eventos 3.873.749 (1.110.371 de D.O.U.); proc_substancias 362.608;
+  proc_pessoas 635.213 (só relações vigentes); proc_municipios 318.862.
+- **Conferências:** geometrias 258.678 Polygon + 3.988 MultiPolygon, nenhuma inválida, nenhuma vazia;
+  `area_ha` (soma dos polígonos) bate com `Processo.QTAreaHA` em 262.623 de 262.625 processos;
+  13 processos com 2 titulares vigentes; 987 com arrendatário; 10.392 sem titular vigente; 10.393 sem UF;
+  56 sem fase (FASE `DADO NÃO CADASTRADO` e fase sem descrição no SCM); maior `dou_data` 11/12/2026
+  (2 eventos com data futura ignorados); 319 nomes de substância fora dos grupos padrão.
