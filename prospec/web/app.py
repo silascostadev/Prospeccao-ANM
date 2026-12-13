@@ -83,7 +83,9 @@ CATEGORIAS = (  # (chave na resposta, rótulo por linha, atributo de Mudancas)
     ("sairam", "saiu", "sairam"),
 )
 _HORARIO = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
-MSG_HORARIO = "Horário inválido: use HH:MM, de 00:00 a 23:59 (por exemplo 07:00)."
+MSG_ERRO_INTERNO = ("Erro interno no app: a operação não foi concluída. Tente de novo; se continuar, "
+                    "reinicie o app (o detalhe fica no registro do servidor).")
+MSG_HORARIO ="Horário inválido: use HH:MM, de 00:00 a 23:59 (por exemplo 07:00)."
 
 
 # =============================================================================
@@ -400,6 +402,7 @@ class _Estado:
         self.cache = _CacheResultados()
         self.trava_config = threading.Lock()
         self.trava_atualizacao = threading.Lock()
+        self.trava_sonda = threading.Lock()
         self.thread: threading.Thread | None = None
         self.trava_nominatim = threading.Lock()
         self.ultima_nominatim = 0.0
@@ -422,7 +425,10 @@ class _Estado:
     def atualizando(self) -> bool:
         if self.thread is not None and self.thread.is_alive():
             return True
-        return mod_atualizar.atualizacao_em_andamento(self.cfg)
+        # Duas sondagens simultâneas da trava neste processo: a segunda veria a trava "ocupada" pela
+        # primeira e diria que há atualização. Uma de cada vez.
+        with self.trava_sonda:
+            return mod_atualizar.atualizacao_em_andamento(self.cfg)
 
     @contextmanager
     def base(self):
@@ -553,6 +559,11 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
             detalhe = _PADRAO_HTTP.get(exc.status_code, "Não foi possível atender a requisição.")
         return JSONResponse({"detail": detalhe}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
+    @app.exception_handler(Exception)
+    async def _erro_inesperado(request: Request, exc: Exception):  # rede de segurança fora do middleware
+        log.error("erro inesperado em %s %s", request.method, request.url.path, exc_info=exc)
+        return JSONResponse({"detail": MSG_ERRO_INTERNO}, status_code=500)
+
     # ------------------------------------------------------------ segurança
     @app.middleware("http")
     async def _so_json(request: Request, call_next):
@@ -561,7 +572,11 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
             if tipo != "application/json":
                 return JSONResponse({"detail": "Envie os dados em JSON (Content-Type: application/json)."},
                                     status_code=415)
-        resp = await call_next(request)
+        try:
+            resp = await call_next(request)
+        except Exception:
+            log.exception("erro inesperado em %s %s", request.method, request.url.path)
+            resp = JSONResponse({"detail": MSG_ERRO_INTERNO}, status_code=500)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -692,12 +707,9 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
     @app.post("/api/pesquisar")
     def pesquisar(corpo: PesquisaIn):
         busca = estado.obter_busca(corpo.busca_id) if corpo.busca_id is not None else None
-        if busca is not None and "filtros" not in corpo.model_fields_set:  # critérios da busca salva
+        if busca is not None and corpo.filtros is None:  # filtros ausentes ou null: critérios da busca salva
             filtros = busca.filtros
-            if "obra" not in corpo.model_fields_set:
-                obra = busca.obra
-            else:
-                obra = corpo.obra.para_obra() if corpo.obra else None
+            obra =corpo.obra.para_obra() if corpo.obra else busca.obra  # obra ausente ou null: a salva
         else:
             filtros = (corpo.filtros or FiltrosIn()).para_filtros()
             obra = corpo.obra.para_obra() if corpo.obra else None
@@ -847,21 +859,32 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
     @app.post("/api/buscas", status_code=201)
     def criar_busca(corpo: BuscaIn):
         obra = corpo.obra.para_obra() if corpo.obra else None
+        aviso = None
         with estado.base_ou_none() as con:
-            busca_id = mod_mudancas.criar_busca_com_foto(estado.store, con, corpo.nome, corpo.filtros.para_filtros(),
-                                                         obra, estado.hoje())
-        return {"id": busca_id}
+            try:
+                busca_id = mod_mudancas.criar_busca_com_foto(estado.store, con, corpo.nome,
+                                                             corpo.filtros.para_filtros(), obra, estado.hoje())
+            except mod_mudancas.FotoDePartidaError as e:  # a busca ficou salva: não devolver erro (duplicaria)
+                busca_id, aviso = e.busca_id, _aviso_foto(e)
+        return {"id": busca_id, "aviso": aviso}
 
     @app.put("/api/buscas/{busca_id}")
     def editar_busca(busca_id: int, corpo: BuscaIn):
         obra = corpo.obra.para_obra() if corpo.obra else None
+        aviso = None
         with estado.base_ou_none() as con:
             try:
                 mod_mudancas.atualizar_busca_com_foto(estado.store, con, busca_id, corpo.nome,
                                                       corpo.filtros.para_filtros(), obra, estado.hoje())
             except KeyError:
                 raise HTTPException(404, f"Busca salva {busca_id} não encontrada.")
-        return {"id": busca_id}
+            except mod_mudancas.FotoDePartidaError as e:
+                aviso = _aviso_foto(e)
+        return {"id": busca_id, "aviso": aviso}
+
+    def _aviso_foto(e: Exception) -> str:
+        return (f"A busca foi salva, mas a foto de hoje não pôde ser gravada ({e.__cause__ or e}). "
+                "As mudanças passam a aparecer depois da próxima atualização.")
 
     @app.delete("/api/buscas/{busca_id}")
     def excluir_busca(busca_id: int):
@@ -902,13 +925,18 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
     return app
 
 
-_COORD_PONTO = re.compile(r"(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)")
-_COORD_VIRGULA = re.compile(r"(-?\d{1,3}(?:,\d+)?)\s*[;\s]\s*(-?\d{1,3}(?:,\d+)?)")
+# Separador claro entre lat e lon: ";", vírgula seguida de espaço, ou espaço. Vírgula colada só entre
+# números com ponto decimal ("-19.92,-43.94"); "-19,92" sozinho é ambíguo e vai para a busca de endereço.
+_SEP_CLARO = r"(?:\s*;\s*|\s*,\s+|\s+)"
+_COORD_PONTO_COLADO = re.compile(r"(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)")
+_COORD_PONTO = re.compile(rf"(-?\d{{1,3}}(?:\.\d+)?){_SEP_CLARO}(-?\d{{1,3}}(?:\.\d+)?)")
+_COORD_VIRGULA = re.compile(rf"(-?\d{{1,3}},\d+){_SEP_CLARO}(-?\d{{1,3}},\d+)")
 
 
 def _coordenadas(texto: str) -> tuple[float, float] | None:
-    """"-19.92, -43.94", "-19,92 -43,94" ou "-19,92; -43,94" -> (lat, lon); outro texto -> None."""
-    for regex in (_COORD_PONTO, _COORD_VIRGULA):
+    """"-19.92, -43.94", "-19.92,-43.94", "-19,92, -43,94", "-19,92 -43,94" ou "-19,92; -43,94" -> (lat, lon);
+    outro texto -> None."""
+    for regex in (_COORD_PONTO_COLADO, _COORD_PONTO, _COORD_VIRGULA):
         m = regex.fullmatch(texto)
         if m:
             lat, lon = (float(g.replace(",", ".")) for g in m.groups())

@@ -313,6 +313,7 @@ function abrirFormSalvar() {
       definirCriterios({ filtros, busca: { id: r.id, nome: nome.value.trim() } });
       desenharSelectBuscas();
       mostrarAviso('info', `Busca “${nome.value.trim()}” salva. Ela será atualizada todo dia.`, 6000);
+      if (r.aviso) mostrarAviso('erro', r.aviso, 0);  // salva, mas sem a foto de hoje
     } catch (e) {
       msg.textContent = e.message; msg.classList.remove('hidden');
     }

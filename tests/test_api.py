@@ -226,6 +226,13 @@ def test_pesquisar_busca_id_sem_filtros_usa_os_salvos(client):
     assert d["mudancas"]["data_atual"] == "2026-12-13" and d["mudancas"]["data_anterior"] is None
 
 
+def test_pesquisar_busca_id_filtros_null_usa_os_salvos(client):
+    i = _criar_busca(client, filtros={"selos": ["Vencido"]}, obra=OBRA)
+    d = client.post("/api/pesquisar", json={"busca_id": i, "filtros": None, "obra": None}).json()
+    assert _procs_json(d) == ["999002/2019"]
+    assert d["com_distancia"] is True  # obra null também fica com a salva
+
+
 def test_pesquisar_busca_inexistente_404(client):
     assert _pesquisar(client, busca_id=999).status_code == 404
 
@@ -537,6 +544,25 @@ def test_geocodificar_coordenadas_sem_rede(client):
     assert client.get("/api/geocodificar", params={"q": "  "}).status_code == 422
 
 
+@pytest.mark.parametrize("q", ["-19.92,-43.94", "-19.92 -43.94", "-19.92;-43.94", "-19,92, -43,94",
+                               "-19,92 -43,94", "-19,92; -43,94", "-19,92;-43,94"])
+def test_geocodificar_formatos_de_coordenadas(client, q):
+    assert client.get("/api/geocodificar", params={"q": q}).json() == [{"nome": q, "lat": -19.92, "lon": -43.94}]
+
+
+@pytest.mark.parametrize("q", ["-19,92", "19,92", "-19,-43"])
+def test_geocodificar_numero_com_virgula_nao_vira_coordenada(client, monkeypatch, q):
+    pedidos = []
+
+    def get_falso(url, params, headers, timeout):
+        pedidos.append(params["q"])
+        return _RespostaFalsa()
+
+    monkeypatch.setattr(modulo_app, "_get_nominatim", get_falso)
+    client.get("/api/geocodificar", params={"q": q})
+    assert pedidos == [q]  # ambíguo: vai para a busca de endereço, não vira (-19, 92)
+
+
 def test_geocodificar_falha_de_rede(client, monkeypatch):
     import httpx
 
@@ -586,3 +612,70 @@ def test_post_sem_json_recusado(client):
                     headers={"Content-Type": "application/x-www-form-urlencoded"})
     assert r.status_code == 415
     assert "access-control-allow-origin" not in client.get("/api/status", headers={"Origin": "http://mal.com"}).headers
+
+
+# ---------------------------------------------------------------- rodada de correções 1
+def test_erro_inesperado_vira_json_em_portugues(client, monkeypatch):
+    def quebra(cfg):
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(prospec.atualizar, "ler_status", quebra)
+    r = client.get("/api/status")
+    assert r.status_code == 500
+    assert r.headers["content-type"].startswith("application/json")
+    assert "erro interno" in r.json()["detail"].lower()
+    assert "bug" not in r.json()["detail"]  # detalhes técnicos ficam no log
+
+
+def _foto_quebrada(monkeypatch):
+    import prospec.salvas.mudancas as M
+
+    def quebra(*a, **k):
+        raise RuntimeError("disco cheio")
+
+    monkeypatch.setattr(M, "fotografar", quebra)
+
+
+def test_criar_busca_com_foto_falhando_salva_e_avisa(client, monkeypatch):
+    _foto_quebrada(monkeypatch)
+    r = client.post("/api/buscas", json={"nome": "A", "filtros": {}, "obra": None})
+    assert r.status_code == 201
+    d = r.json()
+    assert isinstance(d["id"], int) and "disco cheio" in d["aviso"]
+    lista = client.get("/api/buscas").json()
+    assert [b["id"] for b in lista] == [d["id"]] and lista[0]["data_foto"] is None
+
+
+def test_editar_busca_com_foto_falhando_salva_e_avisa(client, monkeypatch):
+    i = _criar_busca(client)
+    assert client.post("/api/buscas", json={"nome": "B", "filtros": {}, "obra": None}).json()["aviso"] is None
+    _foto_quebrada(monkeypatch)
+    r = client.put(f"/api/buscas/{i}", json={"nome": "A2", "filtros": {"selos": ["Vencido"]}, "obra": None})
+    assert r.status_code == 200
+    assert r.json()["id"] == i and "disco cheio" in r.json()["aviso"]
+    b = client.get(f"/api/buscas/{i}").json()
+    assert b["nome"] == "A2" and b["filtros"]["selos"] == ["Vencido"]
+
+
+def test_sondagem_da_trava_nao_corre_em_paralelo(client, monkeypatch):
+    import time as _time
+    dentro, maximo = [0], [0]
+    trava = threading.Lock()
+
+    def sonda(cfg):
+        with trava:
+            dentro[0] += 1
+            maximo[0] = max(maximo[0], dentro[0])
+        _time.sleep(0.05)
+        with trava:
+            dentro[0] -= 1
+        return False
+
+    monkeypatch.setattr(prospec.atualizar, "atualizacao_em_andamento", sonda)
+    estado = client.app.state.estado
+    threads = [threading.Thread(target=estado.atualizando) for _ in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert maximo[0] == 1

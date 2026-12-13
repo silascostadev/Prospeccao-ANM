@@ -109,25 +109,44 @@ def _tirar_e_gravar(store: "Store", con, busca_id: int, hoje: date, anterior_de_
     return gravou
 
 
+class FotoDePartidaError(RuntimeError):
+    """A busca foi gravada, mas a foto de partida falhou (a próxima atualização grava uma foto).
+    `busca_id` diz qual busca ficou gravada, para não criar outra ao tentar de novo."""
+
+    def __init__(self, busca_id: int, causa: Exception):
+        super().__init__(f"a busca foi salva, mas a foto de partida falhou: {causa}")
+        self.busca_id = busca_id
+
+
 def _gravar_foto_de_partida(store: "Store", con, busca_id: int, hoje: date) -> None:
     if con is None:  # ainda não há base: a primeira atualização grava a primeira foto
         return
     _tirar_e_gravar(store, con, busca_id, hoje, anterior_de_ontem=False)
 
 
+def _foto_de_partida_ou_erro(store: "Store", con, busca_id: int, hoje: date) -> None:
+    try:
+        _gravar_foto_de_partida(store, con, busca_id, hoje)
+    except Exception as e:
+        log.error("foto de partida da busca salva %d falhou: %s", busca_id, e, exc_info=True)
+        raise FotoDePartidaError(busca_id, e) from e
+
+
 def criar_busca_com_foto(store: "Store", con, nome: str, filtros: Filtros, obra: Obra | None, hoje: date) -> int:
-    """Cria a busca salva e grava a foto de partida (com `con` = conexão à base; None = sem base)."""
+    """Cria a busca salva e grava a foto de partida (com `con` = conexão à base; None = sem base).
+    Se só a foto falhar, levanta FotoDePartidaError (com o id da busca já gravada)."""
     busca_id = store.criar_busca(nome, filtros, obra)
-    _gravar_foto_de_partida(store, con, busca_id, hoje)
+    _foto_de_partida_ou_erro(store, con, busca_id, hoje)
     return busca_id
 
 
 def atualizar_busca_com_foto(store: "Store", con, busca_id: int, nome: str, filtros: Filtros, obra: Obra | None,
                              hoje: date) -> None:
     """Grava a busca. Se os filtros ou a obra mudaram, as fotos são apagadas (eram de outra pesquisa e
-    gerariam mudanças falsas) e uma nova foto de partida é gravada. Só renomear mantém as fotos."""
+    gerariam mudanças falsas) e uma nova foto de partida é gravada. Só renomear mantém as fotos.
+    Se só a foto falhar, levanta FotoDePartidaError (a edição já está gravada)."""
     if store.atualizar_busca(busca_id, nome, filtros, obra):
-        _gravar_foto_de_partida(store, con, busca_id, hoje)
+        _foto_de_partida_ou_erro(store, con, busca_id, hoje)
 
 
 def salvar_grupos_com_fotos(store: "Store", con, grupos: dict, hoje: date) -> list[int]:
