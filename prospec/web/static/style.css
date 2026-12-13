@@ -156,7 +156,9 @@ tr.dou td:first-child { border-left: 3px solid #f2b705; }
 .m-lista .mais { margin: 6px 0; width: 100%; }
 .botoes-mapa { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
 #mapa-avisos .aviso { margin: 8px 0 0; }
-.mapa-main { position: relative; }
+/* contexto de empilhamento próprio: os z-index do Leaflet (400-1000) ficam presos aqui e não cobrem
+   o painel de detalhes (z-index 50/51) nem outras camadas da página */
+.mapa-main { position: relative; isolation: isolate; }
 #m-mapa { flex: 1; min-height: 0; }
 .mapa-falhou { margin: 14px; }
 .mapa-carregando { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000;

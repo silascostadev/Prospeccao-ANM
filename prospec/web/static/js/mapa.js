@@ -20,6 +20,7 @@ const LEAFLET_CSS = { href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 
 const LEAFLET_JS = { src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=' };
 
 const ATRASO_RAIO_MS = 400;
+const ATRASO_CLIQUE_MS = 250;
 const POR_PAGINA_LISTA = 200;
 const RAIO_INICIAL_KM = 30;
 const CENTRO_BRASIL = [-15.8, -47.9];
@@ -41,6 +42,7 @@ const st = {
   geo: null,               // {total, truncado, n}
   timerRaio: null,
   popupFechadoEm: 0,
+  timerClique: null,
   semLeaflet: false,
 };
 
@@ -92,10 +94,14 @@ function criarMapa() {
 
   // O clique que só fecha um balão aberto não move a obra (o balão fecha no "preclick", antes do clique).
   mapa.on('popupclose', () => { st.popupFechadoEm = Date.now(); });
+  // O duplo clique (zoom) dispara dois "click" antes do "dblclick": o clique só move a obra depois de
+  // ATRASO_CLIQUE_MS sem um duplo clique.
   mapa.on('click', (ev) => {
+    clearTimeout(st.timerClique);
     if (Date.now() - st.popupFechadoEm < 400) return;
-    moverObra(ev.latlng);
+    st.timerClique = setTimeout(() => moverObra(ev.latlng), ATRASO_CLIQUE_MS);
   });
+  mapa.on('dblclick', () => clearTimeout(st.timerClique));
   st.mapa = mapa;
   sincronizarObra();
 }
