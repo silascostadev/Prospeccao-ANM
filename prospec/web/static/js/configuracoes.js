@@ -1,0 +1,272 @@
+// Tela de Configurações: horário da atualização diária (registra a tarefa no Windows ao salvar),
+// "Atualizar agora" e o editor dos grupos de substâncias.
+import { $, el, api, fmtInt, fmtData, fmtHora, mostrarAviso } from './comum.js';
+import { estado, ouvir, emitir } from './estado.js';
+import { criarMulti } from './multi.js';
+import { carregarBuscas } from './pesquisa.js';
+
+const AVISOS_HORARIO = 'cfg-horario-avisos';
+const AVISOS_GRUPOS = 'cfg-grupos-avisos';
+const NOME_TAREFA = 'ProspeccaoANM-Atualizar';
+
+const st = {
+  salvandoHorario: false, pedindoAtualizacao: false,
+  grupos: null,        // [{id, nome, multi}] em edição
+  salvos: null,        // {Nome: [nomes]} como estão no app
+  substancias: null,   // nomes da base (null sem base)
+  semGrupo: null,      // nomes da base fora de qualquer grupo (null sem base)
+  alterado: false, salvandoGrupos: false, carregado: false, proximoId: 1,
+};
+
+// ================================================================== atualização diária
+function desenharAtualizacao() {
+  const s = estado.status;
+  const linhas = [];
+  if (!s) {
+    linhas.push('Carregando…');
+  } else {
+    linhas.push(s.ultima_ok
+      ? `Última base boa: ${fmtData(s.ultima_ok)} às ${fmtHora(s.ultima_ok)}.`
+      : 'A base da ANM ainda não foi baixada.');
+    if (s.atualizando) linhas.push('Atualizando agora… (leva alguns minutos; o app continua usando a base atual)');
+    else if (s.proxima) linhas.push(`Próxima atualização: ${fmtData(s.proxima)} às ${fmtHora(s.proxima)}.`);
+    if (s.erro) linhas.push(el('span', { class: 'cfg-erro' }, `A última tentativa (${fmtData(s.ultima_tentativa)} às ${fmtHora(s.ultima_tentativa)}) falhou: ${s.erro}`));
+    if ((s.avisos || []).length) {
+      linhas.push(el('details', {}, el('summary', {}, `${fmtInt(s.avisos.length)} aviso${s.avisos.length === 1 ? '' : 's'} da última atualização`),
+        el('ul', {}, s.avisos.map((a) => el('li', {}, a)))));
+    }
+  }
+  $('cfg-status').replaceChildren(...linhas.map((l) => el('div', {}, l)));
+  const b = $('cfg-atualizar');
+  b.disabled = !s || s.atualizando || st.pedindoAtualizacao;
+  b.textContent = s?.atualizando ? 'Atualizando…' : 'Atualizar agora';
+  const campo = $('cfg-horario');
+  if (s && !campo.dataset.mexido && !st.salvandoHorario) campo.value = s.horario_atualizacao || '07:00';
+}
+
+async function salvarHorario(ev) {
+  ev.preventDefault();
+  const campo = $('cfg-horario');
+  const valor = campo.value.trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(valor)) {
+    mostrarAviso('erro', 'Horário inválido: use HH:MM, por exemplo 07:00.', 8000, AVISOS_HORARIO);
+    return;
+  }
+  st.salvandoHorario = true;
+  $('cfg-salvar-horario').disabled = true;
+  const prog = mostrarAviso('progresso', `Registrando a tarefa “${NOME_TAREFA}” no Agendador de Tarefas do Windows…`, 0, AVISOS_HORARIO);
+  try {
+    const r = await api.put('/api/config', { horario_atualizacao: valor });
+    prog.fechar();
+    delete campo.dataset.mexido;
+    mostrarAviso('info', `Horário salvo: a base da ANM será atualizada todo dia às ${r.horario_atualizacao}.`, 10000, AVISOS_HORARIO);
+  } catch (e) {
+    prog.fechar();
+    mostrarAviso('erro', e.message, 0, AVISOS_HORARIO);
+  }
+  st.salvandoHorario = false;
+  $('cfg-salvar-horario').disabled = false;
+  emitir('pedir-status');
+}
+
+async function atualizarAgora() {
+  st.pedindoAtualizacao = true;
+  desenharAtualizacao();
+  try {
+    await api.post('/api/atualizar', {});
+    mostrarAviso('info', 'Atualização iniciada. Ela baixa os arquivos da ANM e leva alguns minutos; o app continua usando a base atual até terminar.', 10000, AVISOS_HORARIO);
+  } catch (e) {
+    mostrarAviso('erro', e.message, 10000, AVISOS_HORARIO);
+  }
+  st.pedindoAtualizacao = false;
+  emitir('pedir-status');
+}
+
+// ================================================================== grupos de substâncias
+function opcoesSubstancias() {
+  // cada nome mostra em que grupo está (pelo que está salvo), para evitar duplicar sem querer
+  const grupoDe = new Map();
+  for (const [g, nomes] of Object.entries(st.salvos || {})) for (const n of nomes) if (!grupoDe.has(n)) grupoDe.set(n, g);
+  return (st.substancias || []).map((s) => ({ valor: s, rotulo: s, tipo: grupoDe.has(s) ? `em ${grupoDe.get(s)}` : 'sem grupo' }));
+}
+
+function novoGrupo(nome, nomes) {
+  const g = { id: st.proximoId++, nome, caixa: el('div'), contador: el('span', { class: 'note' }) };
+  g.multi = criarMulti(g.caixa, { placeholder: st.substancias ? '+ adicionar nome da ANM' : 'a lista aparece quando a base for baixada' });
+  g.multi.definirOpcoes(opcoesSubstancias());
+  g.multi.definirValores(nomes);
+  g.multi.habilitar(!!st.substancias, st.substancias ? null : 'a lista aparece quando a base for baixada');
+  const contar = () => { const n = g.multi.valores().length; g.contador.textContent = `${fmtInt(n)} nome${n === 1 ? '' : 's'}`; };
+  contar();
+  g.multi.aoMudar(() => { contar(); marcarAlterado(); });
+  return g;
+}
+
+function marcarAlterado() {
+  st.alterado = true;
+  desenharBotoesGrupos();
+}
+
+function desenharBotoesGrupos() {
+  $('cfg-grupos-salvar').disabled = !st.grupos || !st.alterado || st.salvandoGrupos;
+  $('cfg-grupos-desfazer').disabled = !st.grupos || !st.alterado || st.salvandoGrupos;
+  $('cfg-grupos-novo').disabled = !st.grupos || st.salvandoGrupos;
+  $('cfg-grupos-estado').textContent = st.salvandoGrupos ? 'Salvando…' : st.alterado ? 'Há alterações não salvas.' : '';
+}
+
+function desenharAvisoSemGrupo() {
+  const caixa = $('cfg-sem-grupo');
+  if (st.substancias === null) {
+    caixa.replaceChildren(el('div', { class: 'note' }, 'A lista de nomes de substância da ANM aparece depois que a base for baixada.'));
+    return;
+  }
+  const sem = st.semGrupo || [];
+  if (!sem.length) {
+    caixa.replaceChildren(el('div', { class: 'note' }, `Todos os ${fmtInt(st.substancias.length)} nomes de substância da base estão em algum grupo.`));
+    return;
+  }
+  caixa.replaceChildren(el('div', { class: 'aviso alerta', role: 'status' },
+    el('div', {},
+      el('b', {}, `⚠ ${fmtInt(sem.length)} ${sem.length === 1 ? 'nome de substância da base da ANM não está' : 'nomes de substância da base da ANM não estão'} em nenhum grupo.`),
+      ' Eles continuam na Pesquisa pelo nome exato, mas não entram na busca por grupo. Se algum deles for de um grupo, adicione-o abaixo.',
+      el('details', {}, el('summary', {}, 'ver os nomes'),
+        el('div', { class: 'cfg-nomes' }, sem.map((n) => el('span', { class: 'chip-resumo' }, n)))))));
+}
+
+function desenharGrupos() {
+  const lista = $('cfg-grupos-lista');
+  if (!st.grupos) {
+    lista.replaceChildren(el('div', { class: 'note' }, 'Carregando os grupos…'));
+    desenharBotoesGrupos();
+    return;
+  }
+  if (!st.grupos.length) lista.replaceChildren(el('div', { class: 'note' }, 'Nenhum grupo. Use “+ Novo grupo”.'));
+  else {
+    lista.replaceChildren(...st.grupos.map((g) => {
+      const nome = el('input', {
+        type: 'text', maxlength: '100', value: g.nome, placeholder: 'Nome do grupo', 'aria-label': 'Nome do grupo',
+        oninput: (ev) => { g.nome = ev.target.value; marcarAlterado(); },
+      });
+      return el('div', { class: 'cfg-grupo' },
+        el('div', { class: 'cfg-grupo-topo' }, nome, g.contador,
+          el('button', { class: 'link', title: 'Remover este grupo (só vale depois de “Salvar grupos”)',
+            onclick: () => { st.grupos = st.grupos.filter((x) => x !== g); marcarAlterado(); desenharGrupos(); } }, 'remover grupo')),
+        g.caixa);
+    }));
+  }
+  desenharBotoesGrupos();
+}
+
+function aplicarRespostaGrupos(r) {
+  st.salvos = r.grupos || {};
+  st.substancias = r.substancias;
+  st.semGrupo = r.substancias_sem_grupo;
+  st.grupos = Object.entries(st.salvos).map(([nome, nomes]) => novoGrupo(nome, nomes));
+  st.alterado = false;
+  $('cfg-grupos-confirma').replaceChildren();
+  $('cfg-grupos-confirma').classList.add('hidden');
+  desenharAvisoSemGrupo();
+  desenharGrupos();
+}
+
+async function carregarGrupos() {
+  try {
+    aplicarRespostaGrupos(await api.get('/api/grupos'));
+    st.carregado = true;
+  } catch (e) {
+    $('cfg-grupos-lista').replaceChildren(el('div', { class: 'aviso erro' }, `Não foi possível carregar os grupos: ${e.message}`));
+  }
+}
+
+function validarGrupos() {
+  const vistos = new Set();
+  const grupos = {};
+  for (const g of st.grupos) {
+    const nome = g.nome.trim();
+    if (!nome) return { erro: 'Todo grupo precisa de um nome.' };
+    const chave = nome.toLowerCase();
+    if (vistos.has(chave)) return { erro: `O nome de grupo “${nome}” está repetido.` };
+    vistos.add(chave);
+    grupos[nome] = g.multi.valores();
+  }
+  return { grupos };
+}
+
+/** Buscas salvas que usam um grupo que vai deixar de existir (removido ou renomeado): [[grupo, [nomes]]]. */
+function gruposSumindoEmUso(grupos) {
+  const resultado = [];
+  for (const g of Object.keys(st.salvos || {})) {
+    if (g in grupos) continue;
+    const usam = estado.buscas.filter((b) => (b.filtros?.substancias || []).includes(`grupo:${g}`)).map((b) => b.nome);
+    if (usam.length) resultado.push([g, usam]);
+  }
+  return resultado;
+}
+
+function confirmarGruposSumindo(sumindo, grupos) {
+  const caixa = $('cfg-grupos-confirma');
+  const fechar = () => { caixa.replaceChildren(); caixa.classList.add('hidden'); };
+  caixa.replaceChildren(
+    el('div', {}, el('b', {}, 'Atenção: '),
+      sumindo.map(([g, usam]) => el('div', {}, `O grupo “${g}” deixa de existir, mas é usado ${usam.length === 1 ? 'pela busca salva' : 'pelas buscas salvas'} ${usam.map((n) => `“${n}”`).join(', ')}.`)),
+      'Nessas buscas o grupo não vai mais encontrar nenhum processo (renomear um grupo também conta). Se for só uma troca de nome, edite as buscas depois.'),
+    el('div', { class: 'cfg-confirma-botoes' },
+      el('button', { class: 'btn perigo mini', onclick: () => { fechar(); enviarGrupos(grupos); } }, 'Salvar assim mesmo'),
+      el('button', { class: 'btn alt mini', onclick: fechar }, 'Cancelar')));
+  caixa.classList.remove('hidden');
+  caixa.scrollIntoView({ block: 'nearest' });
+}
+
+async function salvarGrupos() {
+  const { erro, grupos } = validarGrupos();
+  if (erro) { mostrarAviso('erro', erro, 8000, AVISOS_GRUPOS); return; }
+  const sumindo = gruposSumindoEmUso(grupos);
+  if (sumindo.length) { confirmarGruposSumindo(sumindo, grupos); return; }
+  await enviarGrupos(grupos);
+}
+
+async function enviarGrupos(grupos) {
+  st.salvandoGrupos = true;
+  desenharBotoesGrupos();
+  try {
+    const r = await api.put('/api/grupos', { grupos });
+    aplicarRespostaGrupos(r);
+    const n = (r.buscas_recomecadas || []).length;
+    const nomes = (r.buscas_recomecadas || []).map((id) => estado.buscas.find((b) => b.id === id)?.nome || `Busca ${id}`);
+    mostrarAviso('info', n
+      ? `Grupos salvos. ${n === 1 ? 'A busca salva' : 'As buscas salvas'} ${nomes.map((x) => `“${x}”`).join(', ')} ${n === 1 ? 'usa' : 'usam'} um grupo alterado: o histórico de mudanças recomeçou hoje.`
+      : 'Grupos salvos.', 12000, AVISOS_GRUPOS);
+    if (r.aviso) mostrarAviso('erro', r.aviso, 0, AVISOS_GRUPOS);
+    emitir('grupos-salvos');   // app.js recarrega as opções dos filtros
+    await carregarBuscas();
+  } catch (e) {
+    mostrarAviso('erro', `Os grupos não foram salvos: ${e.message}`, 0, AVISOS_GRUPOS);
+  }
+  st.salvandoGrupos = false;
+  desenharBotoesGrupos();
+}
+
+// ================================================================== início
+export function iniciarConfiguracoes() {
+  $('cfg-horario-form').addEventListener('submit', salvarHorario);
+  $('cfg-horario').addEventListener('input', (ev) => { ev.target.dataset.mexido = '1'; });
+  $('cfg-atualizar').addEventListener('click', atualizarAgora);
+  $('cfg-grupos-novo').addEventListener('click', () => {
+    st.grupos.push(novoGrupo('', []));
+    marcarAlterado();
+    desenharGrupos();
+    const campos = $('cfg-grupos-lista').querySelectorAll('.cfg-grupo-topo input');
+    campos[campos.length - 1]?.focus();
+  });
+  $('cfg-grupos-salvar').addEventListener('click', salvarGrupos);
+  $('cfg-grupos-desfazer').addEventListener('click', () => carregarGrupos());
+
+  ouvir('status', desenharAtualizacao);
+  // abre a tela: recarrega os grupos, a menos que haja edição em andamento
+  ouvir('aba', (aba) => { if (aba === 'config' && !st.alterado) carregarGrupos(); });
+  // base nova pode trazer nomes novos de substância
+  ouvir('base-nova', () => { if (!st.alterado) carregarGrupos(); });
+  desenharAtualizacao();
+  desenharGrupos();
+  if (estado.aba === 'config') carregarGrupos();
+}

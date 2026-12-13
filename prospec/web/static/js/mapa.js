@@ -10,7 +10,7 @@
 // - Resposta velha não sobrescreve a nova (contadores de pedido); enquanto carrega, nada é exportável.
 // - O endereço só vai ao Nominatim quando o usuário manda buscar (botão ou Enter).
 import { $, el, api, fmtInt, fmtArea, fmtKm, fmtProcesso, tagSelo, mostrarAviso } from './comum.js';
-import { estado, ouvir, definirCriterios, mostrarAba } from './estado.js';
+import { estado, ouvir, definirCriterios, mostrarAba, resumoFiltros } from './estado.js';
 import { abrirDetalhes } from './detalhes.js';
 import { baixarExcel, baixarKmz, exportando } from './exportar.js';
 import { abrirFormSalvar } from './pesquisa.js';
@@ -414,23 +414,7 @@ function desenharBusca() {
 
 /** Resumo dos filtros da Pesquisa (somente leitura aqui). */
 function desenharFiltros() {
-  const f = estado.filtros;
-  const num = (n) => String(n).replace('.', ',');
-  const itens = [
-    ...f.fases,
-    f.selos.length ? f.selos.join(' + ') : 'Todos os selos',
-    f.vence_em_dias !== null && f.vence_em_dias !== undefined ? `Vence em até ${f.vence_em_dias} dias` : null,
-    ...f.substancias.map((s) => (s.startsWith('grupo:') ? s.slice(6) : s)),
-    ...f.usos,
-    ...f.ufs,
-    ...f.municipios,
-    f.area_min !== null && f.area_max !== null ? `Área ${num(f.area_min)}–${num(f.area_max)} ha`
-      : f.area_min !== null ? `Área ≥ ${num(f.area_min)} ha`
-        : f.area_max !== null ? `Área ≤ ${num(f.area_max)} ha` : null,
-    f.texto ? `“${f.texto}”` : null,
-    f.dou === 'com' ? 'Com publicação D.O.U.' : f.dou === 'sem' ? 'Sem publicação D.O.U.' : null,
-  ].filter(Boolean);
-  $('m-filtros').replaceChildren(...itens.map((t) => el('span', { class: 'chip-resumo' }, t)));
+  $('m-filtros').replaceChildren(...resumoFiltros(estado.filtros).map((t) => el('span', { class: 'chip-resumo' }, t)));
 }
 
 function desenharAvisoMapa() {
@@ -511,6 +495,8 @@ export function iniciarMapa() {
   ouvir('aba', (aba) => { if (aba === 'mapa') abrirAba(); });
   ouvir('exportacao', desenharBotoes);
   ouvir('base-nova', () => { if (estado.aba === 'mapa') carregar(); else st.sujo = true; });
+  ouvir('resultado-mudou', () => { st.sujo = true; });   // grupos alterados: recarrega ao voltar à aba
+  ouvir('busca-renomeada', desenharBusca);
 
   st.ultimaObra = chaveObra(estado.obra);
   sincronizarObra();

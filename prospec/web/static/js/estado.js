@@ -23,6 +23,26 @@ export function normalizarFiltros(f) {
   return base;
 }
 
+/** Filtros em frases curtas (para chips de resumo no Mapa e nas Buscas salvas). */
+export function resumoFiltros(filtros) {
+  const f = normalizarFiltros(filtros);
+  const num = (n) => String(n).replace('.', ',');
+  return [
+    ...f.fases,
+    f.selos.length ? f.selos.join(' + ') : 'Todos os selos',
+    f.vence_em_dias !== null && f.vence_em_dias !== undefined ? `Vence em até ${f.vence_em_dias} dias` : null,
+    ...f.substancias.map((s) => (s.startsWith('grupo:') ? s.slice(6) : s)),
+    ...f.usos,
+    ...f.ufs,
+    ...f.municipios,
+    f.area_min !== null && f.area_max !== null ? `Área ${num(f.area_min)}–${num(f.area_max)} ha`
+      : f.area_min !== null ? `Área ≥ ${num(f.area_min)} ha`
+        : f.area_max !== null ? `Área ≤ ${num(f.area_max)} ha` : null,
+    f.texto ? `“${f.texto}”` : null,
+    f.dou === 'com' ? 'Com publicação D.O.U.' : f.dou === 'sem' ? 'Sem publicação D.O.U.' : null,
+  ].filter(Boolean);
+}
+
 export const estado = {
   opcoes: null,              // /api/opcoes (null enquanto não carregou ou sem base)
   status: null,              // /api/status

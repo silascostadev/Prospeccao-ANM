@@ -16,6 +16,7 @@
     <a class="on" data-aba="pesquisa" href="#pesquisa">Pesquisa</a>
     <a data-aba="mapa" href="#mapa">Mapa / Raio da obra</a>
     <a data-aba="salvas" href="#salvas">Buscas salvas</a>
+    <a data-aba="config" href="#config">⚙ Configurações</a>
   </nav>
   <span class="upd" id="status-base">Carregando…</span>
 </header>
@@ -131,9 +132,59 @@
   </div>
 </section>
 
-<!-- ============ BUSCAS SALVAS (Tarefa 12) ============ -->
+<!-- ============ BUSCAS SALVAS ============ -->
 <section id="aba-salvas" class="hidden">
-  <div class="vazio-aba">A lista de buscas salvas ainda está sendo montada. Por enquanto, abra uma busca salva pelo campo “Busca salva” na Pesquisa.</div>
+  <div class="wrap"><div class="main pagina">
+    <div class="pagina-topo">
+      <h3 id="salvas-titulo">Buscas salvas</h3>
+      <button class="btn alt mini" id="salvas-recarregar" title="Ler a lista de novo">↻ Recarregar</button>
+    </div>
+    <div class="note">Para criar uma busca, monte os filtros na Pesquisa (ou a obra no Mapa) e clique em “Salvar busca”.
+      As mudanças comparam as duas fotos mais recentes de cada busca.</div>
+    <div id="salvas-avisos"></div>
+    <div id="salvas-lista" class="salvas-lista"></div>
+  </div></div>
+</section>
+
+<!-- ============ CONFIGURAÇÕES ============ -->
+<section id="aba-config" class="hidden">
+  <div class="wrap"><div class="main pagina">
+    <h3>Configurações</h3>
+
+    <div class="cfg-bloco">
+      <h4>Atualização diária da base ANM</h4>
+      <div id="cfg-status" class="cfg-status"></div>
+      <form id="cfg-horario-form" class="cfg-linha" autocomplete="off">
+        <label for="cfg-horario">Horário da atualização diária:</label>
+        <input type="time" id="cfg-horario" step="60" required>
+        <button class="btn" type="submit" id="cfg-salvar-horario">Salvar horário</button>
+      </form>
+      <div class="note">Ao salvar, o app cria (ou ajusta) a tarefa “ProspeccaoANM-Atualizar” no Agendador de Tarefas do Windows.
+        Se o PC estiver desligado nesse horário, a base é atualizada quando o app abrir.</div>
+      <div class="cfg-linha">
+        <button class="btn alt" type="button" id="cfg-atualizar">Atualizar agora</button>
+        <span class="note">Baixa os arquivos da ANM agora (alguns minutos). As buscas continuam funcionando com a base atual.</span>
+      </div>
+      <div id="cfg-horario-avisos"></div>
+    </div>
+
+    <div class="cfg-bloco">
+      <h4>Grupos de substâncias</h4>
+      <div class="note">Um grupo junta vários nomes da ANM (por exemplo, “Areia” = AREIA, AREIA QUARTZOSA…). Na Pesquisa,
+        escolher o grupo é o mesmo que escolher todos os nomes dele. Mudar um grupo recomeça o histórico de mudanças
+        das buscas salvas que o usam.</div>
+      <div id="cfg-sem-grupo"></div>
+      <div id="cfg-grupos-lista" class="cfg-grupos"></div>
+      <div class="cfg-linha">
+        <button class="btn alt" type="button" id="cfg-grupos-novo">+ Novo grupo</button>
+        <button class="btn" type="button" id="cfg-grupos-salvar" disabled>Salvar grupos</button>
+        <button class="btn alt" type="button" id="cfg-grupos-desfazer" disabled>Desfazer alterações</button>
+        <span id="cfg-grupos-estado" class="note"></span>
+      </div>
+      <div id="cfg-grupos-confirma" class="salva-confirma hidden" role="alertdialog"></div>
+      <div id="cfg-grupos-avisos"></div>
+    </div>
+  </div></div>
 </section>
 
 <div id="painel-detalhes" class="hidden"></div>

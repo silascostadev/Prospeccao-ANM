@@ -429,6 +429,8 @@ export function iniciarPesquisa() {
     pesquisarQuandoVisivel();
   });
   ouvir('base-nova', pesquisarQuandoVisivel);
+  ouvir('resultado-mudou', pesquisarQuandoVisivel);   // grupos de substâncias alterados
+  ouvir('busca-renomeada', () => { desenharBanner(); desenharSelectBuscas(); });
   ouvir('aba', (aba) => { if (aba === 'pesquisa' && st.pendente) pesquisar(); });
   pesquisarQuandoVisivel();
 }

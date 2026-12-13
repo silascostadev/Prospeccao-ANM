@@ -4,13 +4,16 @@
 //   js/filtros.js  barra de filtros      js/pesquisa.js  aba Pesquisa
 //   js/detalhes.js painel do processo    js/exportar.js  Excel/KMZ
 //   js/mapa.js     aba Mapa / Raio da obra (Leaflet carregado só quando a aba abre)
+//   js/salvas.js   aba Buscas salvas    js/configuracoes.js  horário, "Atualizar agora", grupos
 import { $, el, api, fmtData, fmtHora, hojeIso, diasEntre } from './js/comum.js';
 import { estado, ouvir, emitir, mostrarAba } from './js/estado.js';
 import { definirOpcoes } from './js/filtros.js';
 import { iniciarPesquisa, carregarBuscas } from './js/pesquisa.js';
 import { iniciarMapa } from './js/mapa.js';
+import { iniciarSalvas } from './js/salvas.js';
+import { iniciarConfiguracoes } from './js/configuracoes.js';
 
-const ABAS = ['pesquisa', 'mapa', 'salvas'];
+const ABAS = ['pesquisa', 'mapa', 'salvas', 'config'];
 const POLL_ATUALIZANDO_MS = 5000;
 const POLL_NORMAL_MS = 5 * 60 * 1000;
 
@@ -92,11 +95,21 @@ ouvir('aba', trocarAba);
 for (const link of document.querySelectorAll('#abas a')) {
   link.addEventListener('click', (ev) => { ev.preventDefault(); mostrarAba(link.dataset.aba); });
 }
+window.addEventListener('hashchange', () => {  // link #aba digitado ou colado na barra de endereço
+  const aba = location.hash.slice(1);
+  if (ABAS.includes(aba) && aba !== estado.aba) mostrarAba(aba);
+});
 const inicial = location.hash.slice(1);
 mostrarAba(ABAS.includes(inicial) ? inicial : 'pesquisa');
 
+ouvir('pedir-status', verificarStatus);     // Configurações: depois de salvar o horário ou pedir a atualização
+// grupos novos nas sugestões do filtro; um grupo alterado muda o resultado das pesquisas que o usam
+ouvir('grupos-salvos', async () => { await carregarOpcoes(); emitir('resultado-mudou'); });
+
 iniciarPesquisa();
 iniciarMapa();
+iniciarSalvas();
+iniciarConfiguracoes();
 verificarStatus();
 carregarOpcoes();
 carregarBuscas();
