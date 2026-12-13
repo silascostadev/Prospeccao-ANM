@@ -5,7 +5,6 @@ Todas as funções recebem a conexão (o app web abre uma por requisição, só 
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -52,20 +51,23 @@ _SO_NUMERO = re.compile(r"[\d\s.\-/]+")
 _SEP_DOCS = "; "  # separador de vários titulares/documentos na tabela processos
 
 
-def _sem_acento_minusculo(s: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c)).lower()
-
-
 def _like_contendo(s: str) -> str:
     """Padrão LIKE '%s%' com %, _ e \\ literais (usar com ESCAPE '\\')."""
     return "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+# Termo e colunas passam pela MESMA normalização (a do DuckDB). Normalizar o termo em Python (NFKD)
+# diverge do strip_accents em º, ª, ´ e NBSP, e "11º Batalhão" deixava de achar o próprio nome.
+# strip_accents/lower não mexem em \, % e _, então o escape do LIKE continua valendo.
+_NORMALIZAR = "lower(strip_accents({}))"
+
+
 def _condicao_texto(texto: str, p: dict) -> str:
     """Processo, titular, arrendatário e os dois documentos; sem diferenciar maiúsculas e acentos."""
-    p["txt"] = _like_contendo(_sem_acento_minusculo(texto))
+    p["txt"] = _like_contendo(texto)
+    termo = _NORMALIZAR.format("$txt")
     campos = ("processo", "titular", "arrendatario", "titular_doc", "arrendatario_doc")
-    partes = [f"lower(strip_accents(coalesce({c}, ''))) LIKE $txt ESCAPE '\\'" for c in campos]
+    partes = [_NORMALIZAR.format(f"coalesce({c}, '')") + f" LIKE {termo} ESCAPE '\\'" for c in campos]
 
     digitos = re.sub(r"\D", "", texto)
     if digitos and _SO_NUMERO.fullmatch(texto):

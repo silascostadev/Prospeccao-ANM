@@ -15,7 +15,7 @@ Os valores esperados abaixo valem para hoje = HOJE_EXEMPLO (13/12/2026):
 |-------------|---------------------|----------------|------------|------------|------------|
 | 999001/2010 | Licenciamento       | Válido         | 14/10/2029 | 08/03/2016 | 2 polígonos; arrendatário com CPF mascarado; evento D.O.U. futuro (2027) ignorado; GRANITO só a partir de 2027 (não entra) |
 | 999002/2019 | Autorização de Pesquisa | Vencido    | 01/10/2023 | 23/09/2019 | GNAISSE (Brita); titular e arrendatário que só começam em 2027 (não entram) |
-| 999003/2015 | Concessão de Lavra  | Sem vencimento | —          | —          | titular sem CPF/CNPJ; geometria inválida (laço); 2 municípios; substância encerrada |
+| 999003/2015 | Concessão de Lavra  | Sem vencimento | —          | —          | titular sem CPF/CNPJ; geometria inválida (laço); 2 municípios; substância encerrada; 3 arrendatários com º, ª e ´ no nome |
 | 999004/2020 | (SIGMINE) REQUERIMENTO DE PESQUISA | Sem título | — | —   | sem dados no SCM; titular = NOME do SIGMINE |
 | 999005/2018 | Licenciamento       | Válido         | 01/02/2027 | 10/03/2025 | 2 titulares; arrendatário com CNPJ; UF só no SCM; situação desconhecida num ato antigo |
 
@@ -110,6 +110,9 @@ DSProcesso;IDPessoa;IDTipoRelacao;IDTipoResponsabilidadeTecnica;IDTipoRepresenta
 999.002/2019;99000008;2;0;;2030-12-31;2027-01-01;
 999.002/2019;99000005;1;0;;;2027-01-01;
 999.003/2015;99000004;1;0;;;2015-01-20;
+999.003/2015;99000010;2;0;;2030-12-31;2016-01-01;
+999.003/2015;99000011;2;0;;2030-12-31;2016-01-01;
+999.003/2015;99000012;2;0;;2030-12-31;2016-01-01;
 999.005/2018;99000007;1;0;;;2018-07-01;
 999.005/2018;99000005;1;0;;;2018-07-01;
 999.005/2018;99000008;2;0;;2027-06-30;2022-01-01;2027-06-30
@@ -126,6 +129,9 @@ IDPessoa;NRCPFCNPJ;TPPessoa;NMPessoa
 99000006;***000111**;F;ANTIGO TITULAR
 99000007;***111222**;F;ZÉ DA SILVA<81>
 99000008;11222333000144;J;BRITAS ARRENDA LTDA
+99000010;00394452000103;J;11º BATALHÃO DE ENGENHARIA E CONSTRUÇÃO
+99000011;55666777000188;J;CONSTRUTORA TOMAZ LTDª
+99000012;44555666000177;J;MINERAÇÃO SERRA D´AGUA LTDA
 """,
     "ProcessoSubstancia.txt": """\
 DSProcesso;IDSubstancia;IDTipoUsoSubstancia;IDMotivoEncerramentoSubstancia;DTInicioVigencia;DTFimVigencia

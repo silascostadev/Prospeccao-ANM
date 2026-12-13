@@ -162,6 +162,19 @@ def test_texto(con, texto, esperado):
     assert _procs(_buscar(con, texto=texto, selos=TODOS_SELOS)) == esperado
 
 
+# arrendatários de 999003/2015 com º, ª e ´ (o termo e as colunas passam pela mesma normalização)
+@pytest.mark.parametrize("texto", [
+    "11º Batalhão de Engenharia e Construção",
+    "11º batalhao",
+    "Construtora Tomaz Ltdª",
+    "tomaz ltdª",
+    "Serra D´agua",
+    "mineracao serra d´agua",
+])
+def test_texto_com_ordinal_e_acento_agudo_solto(con, texto):
+    assert _procs(_buscar(con, texto=texto, selos=TODOS_SELOS)) == ["999003/2015"]
+
+
 def test_dou_sem(con):
     assert _procs(_buscar(con, dou="sem", selos=TODOS_SELOS)) == ["999003/2015", "999004/2020"]
     assert _procs(_buscar(con, dou="com", selos=TODOS_SELOS)) == ["999001/2010", "999002/2019", "999005/2018"]
