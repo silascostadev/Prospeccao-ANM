@@ -50,6 +50,28 @@ def test_filtros_e_obra_to_dict_from_dict():
     assert Obra.from_dict(o.to_dict()) == o
 
 
+def test_obra_nome_opcional():
+    o = Obra(-19.92, -43.94, 80, nome="  Av. Exemplo, Belo Horizonte ")
+    assert o.nome == "Av. Exemplo, Belo Horizonte"
+    d = o.to_dict()
+    assert d == {"lat": -19.92, "lon": -43.94, "raio_km": 80, "nome": "Av. Exemplo, Belo Horizonte"}
+    assert Obra.from_dict(d).nome == "Av. Exemplo, Belo Horizonte"
+    # sem nome: o dicionário fica como antes (buscas salvas antigas e respostas da API iguais)
+    assert Obra(-19.92, -43.94, 80).to_dict() == {"lat": -19.92, "lon": -43.94, "raio_km": 80}
+    assert Obra.from_dict({"lat": -19.92, "lon": -43.94, "raio_km": 80}).nome is None
+    assert Obra(-19.92, -43.94, 80, nome="   ").nome is None
+    # o nome é só um rótulo: não muda os critérios da busca
+    assert Obra(-19.92, -43.94, 80, nome="A") == Obra(-19.92, -43.94, 80, nome="B") == Obra(-19.92, -43.94, 80)
+
+
+def test_obra_nome_invalido_erro():
+    with pytest.raises(ValueError):
+        Obra(-19.92, -43.94, 80, nome=123)
+    with pytest.raises(ValueError):
+        Obra(-19.92, -43.94, 80, nome="x" * 201)
+    Obra(-19.92, -43.94, 80, nome="x" * 200)
+
+
 def test_dou_invalido_erro():
     with pytest.raises(ValueError):
         Filtros(dou="talvez")

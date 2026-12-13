@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prospecção ANM</title>
-<link rel="stylesheet" href="/static/style.css">
+<!-- O Leaflet 1.9.4 (CDN, com SRI) é carregado por js/mapa.js só quando a aba Mapa é aberta,
+     para a Pesquisa não depender da internet. -->
+<link rel="stylesheet" href="/static/style.css" id="estilo-app">
 <script type="module" src="/static/app.js"></script>
 </head>
 <body>
@@ -90,7 +92,43 @@
 
 <!-- ============ MAPA (Tarefa 11) ============ -->
 <section id="aba-mapa" class="hidden">
-  <div class="vazio-aba">O mapa com o raio da obra ainda está sendo montado. Os filtros da Pesquisa valerão aqui também.</div>
+  <div class="wrap">
+    <aside class="mapside" id="mapa-lado">
+      <h4>Local da obra</h4>
+      <form id="m-geo-form" class="geo-form" autocomplete="off">
+        <input type="text" id="m-endereco" maxlength="300"
+               placeholder="Endereço, cidade ou coordenadas (-19.92, -43.94)" aria-label="Endereço ou coordenadas da obra">
+        <button class="btn mini" type="submit" id="m-geo-buscar">Buscar</button>
+      </form>
+      <div id="m-geo-res"></div>
+      <div class="note">…ou clique no mapa / arraste o marcador 📍</div>
+      <div id="m-obra" class="obra-info hidden"></div>
+
+      <h4><label for="m-raio">Raio: <span id="m-raio-valor">30</span> km</label></h4>
+      <input type="range" id="m-raio" min="0" max="150" step="1" value="30">
+
+      <h4>Filtros <small>(os mesmos da Pesquisa)</small></h4>
+      <div id="m-filtros" class="chips-resumo"></div>
+      <button class="link" type="button" id="m-editar-filtros">alterar filtros na Pesquisa</button>
+      <div id="m-busca" class="note hidden"></div>
+
+      <h4 id="m-titulo-lista">Dentro do raio</h4>
+      <div id="m-lista" class="m-lista"></div>
+
+      <div class="botoes-mapa">
+        <button class="btn green" id="m-excel" disabled>⬇ Excel</button>
+        <button class="btn alt" id="m-kmz" disabled>⬇ KMZ</button>
+        <button class="btn alt" id="m-salvar">Salvar busca</button>
+      </div>
+      <div id="m-salvar-lugar"></div>
+      <div id="mapa-avisos"></div>
+    </aside>
+    <div class="main mapa-main">
+      <div id="m-mapa"></div>
+      <div id="m-carregando" class="mapa-carregando hidden"><span class="girando"></span><span>Carregando as áreas…</span></div>
+      <div id="m-aviso-mapa" class="mapa-aviso hidden"></div>
+    </div>
+  </div>
 </section>
 
 <!-- ============ BUSCAS SALVAS (Tarefa 12) ============ -->

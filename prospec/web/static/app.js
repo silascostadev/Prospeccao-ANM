@@ -3,10 +3,12 @@
 //   js/comum.js    DOM seguro, formatação pt-BR, API, avisos
 //   js/filtros.js  barra de filtros      js/pesquisa.js  aba Pesquisa
 //   js/detalhes.js painel do processo    js/exportar.js  Excel/KMZ
+//   js/mapa.js     aba Mapa / Raio da obra (Leaflet carregado só quando a aba abre)
 import { $, el, api, fmtData, fmtHora, hojeIso, diasEntre } from './js/comum.js';
 import { estado, ouvir, emitir, mostrarAba } from './js/estado.js';
 import { definirOpcoes } from './js/filtros.js';
 import { iniciarPesquisa, carregarBuscas } from './js/pesquisa.js';
+import { iniciarMapa } from './js/mapa.js';
 
 const ABAS = ['pesquisa', 'mapa', 'salvas'];
 const POLL_ATUALIZANDO_MS = 5000;
@@ -94,6 +96,7 @@ const inicial = location.hash.slice(1);
 mostrarAba(ABAS.includes(inicial) ? inicial : 'pesquisa');
 
 iniciarPesquisa();
+iniciarMapa();
 verificarStatus();
 carregarOpcoes();
 carregarBuscas();

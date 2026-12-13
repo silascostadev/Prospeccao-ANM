@@ -43,7 +43,7 @@ import prospec.agendador as agendador
 import prospec.atualizar as mod_atualizar
 from prospec.anm.colunas import normalizar_processo
 from prospec.busca import servico
-from prospec.busca.filtros import RAIO_MAX_KM, SELOS_PADRAO, Filtros, Obra
+from prospec.busca.filtros import NOME_OBRA_MAX, RAIO_MAX_KM, SELOS_PADRAO, Filtros, Obra
 from prospec.busca.geo import distancias_km
 from prospec.busca.servico import Linha
 from prospec.config import Config, save_config
@@ -126,9 +126,10 @@ class ObraIn(_Modelo):
     lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
     lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
     raio_km: float = Field(ge=0, le=RAIO_MAX_KM, allow_inf_nan=False)
+    nome: str | None = Field(None, max_length=NOME_OBRA_MAX)  # rótulo (endereço); não muda o resultado
 
     def para_obra(self) -> Obra:
-        return Obra(self.lat, self.lon, self.raio_km)
+        return Obra(self.lat, self.lon, self.raio_km, nome=self.nome)
 
 
 ColunaOrdem = Literal["processo", "fase", "selo", "vencimento", "dou_data", "substancias", "usos", "area_ha",
@@ -242,7 +243,10 @@ def _mensagem_erro(e: dict) -> str:
         return "Faltou o corpo da requisição (JSON)."
     if tipo == "extra_forbidden":
         return f"Campo desconhecido: {'.'.join(campos)}."
-    rotulo = next((_ROTULOS[c] for c in reversed(campos) if c in _ROTULOS), ".".join(campos) or "Requisição")
+    if campos[-2:] == ["obra", "nome"]:
+        rotulo = "Nome da obra"
+    else:
+        rotulo = next((_ROTULOS[c] for c in reversed(campos) if c in _ROTULOS), ".".join(campos) or "Requisição")
     if tipo == "value_error":
         texto = str(ctx.get("error") or e.get("msg", ""))
         if not campos:
@@ -465,7 +469,7 @@ class _Estado:
     def resultado(self, con, ident, filtros: Filtros, obra: Obra | None, grupos: dict) -> list[Linha]:
         hoje = self.hoje()
         chave = (ident, hoje, json.dumps(filtros.to_dict(), sort_keys=True, ensure_ascii=False),
-                 json.dumps(obra.to_dict() if obra else None), json.dumps(grupos, sort_keys=True, ensure_ascii=False))
+                 json.dumps(obra.criterios() if obra else None), json.dumps(grupos, sort_keys=True, ensure_ascii=False))
         return self.cache.obter(chave, lambda: servico.pesquisar(con, filtros, obra, grupos, hoje))
 
     # ---------------------------------------------------------------- atualização

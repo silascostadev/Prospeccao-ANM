@@ -261,6 +261,34 @@ def test_buscas_crud(client, pasta):
     assert client.get(f"/api/buscas/{i}").status_code == 404
 
 
+def test_obra_com_nome_na_busca_salva(client):
+    obra = {**OBRA, "nome": "Av. Exemplo, Belo Horizonte"}
+    i = _criar_busca(client, obra=obra)
+    assert client.get(f"/api/buscas/{i}").json()["obra"] == obra
+    assert client.get("/api/buscas").json()[0]["obra"] == obra
+    # mudar só o nome da obra é renomear: a foto de partida continua
+    r = client.put(f"/api/buscas/{i}", json={"nome": "Areia BH", "filtros": {}, "obra": {**OBRA, "nome": "Outro"}})
+    assert r.status_code == 200, r.text
+    b = client.get("/api/buscas").json()[0]
+    assert b["obra"]["nome"] == "Outro" and b["data_foto"] == "2026-12-13"
+
+
+def test_obra_com_nome_aceita_na_pesquisa_mapa_e_exportacao(client):
+    obra = {**OBRA, "nome": "Av. Exemplo, Belo Horizonte"}
+    r = _pesquisar(client, {"selos": []}, obra)
+    assert r.status_code == 200, r.text
+    assert _procs(r) == _procs(_pesquisar(client, {"selos": []}, OBRA))
+    g = client.post("/api/geojson", json={"filtros": {"selos": []}, "obra": obra})
+    assert g.status_code == 200 and g.json()["features"]
+    assert client.post("/api/exportar/excel", json={"filtros": {}, "obra": obra, "processos": None}).status_code == 200
+
+
+def test_obra_com_nome_longo_demais_422(client):
+    r = _pesquisar(client, {}, {**OBRA, "nome": "x" * 201})
+    assert r.status_code == 422
+    assert r.json()["detail"].startswith("Nome da obra")
+
+
 def test_lista_de_buscas_com_contagens(client, pasta):
     i = _criar_busca(client)
     _fotos_com_mudancas(pasta, i)

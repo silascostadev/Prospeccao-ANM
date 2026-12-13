@@ -28,7 +28,7 @@ export const estado = {
   status: null,              // /api/status
   buscas: [],                // /api/buscas (resumo das buscas salvas)
   filtros: filtrosPadrao(),
-  obra: null,                // {lat, lon, raio_km} ou null
+  obra: null,                // {lat, lon, raio_km, nome?} ou null (nome = endereço escolhido, só rótulo)
   busca: null,               // {id, nome} da busca salva em exibição, ou null
   aba: 'pesquisa',
 };

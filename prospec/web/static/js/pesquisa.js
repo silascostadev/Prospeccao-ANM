@@ -10,7 +10,7 @@ const POR_PAGINA = [50, 100, 200, 500];
 // estado desta aba
 const st = {
   pagina: 1, porPagina: 100, ordem: null, soMudancas: false,
-  resp: null, erro: null, carregando: false, seq: 0,
+  resp: null, erro: null, carregando: false, seq: 0, pendente: false,
   sel: new Map(),     // processo -> true, na ordem em que foi marcado (sobrevive à paginação/ordenação)
   todos: false,       // "Selecionar todos (N)": exporta com processos: null
 };
@@ -77,7 +77,18 @@ function corpoPesquisa() {
   return corpo;
 }
 
+/**
+ * Com a aba escondida (por exemplo, arrastando a obra no Mapa) a pesquisa fica pendente até a aba
+ * voltar: evita uma consulta por movimento. A resposta que estiver a caminho é descartada.
+ */
+function pesquisarQuandoVisivel() {
+  if (estado.aba === 'pesquisa') { pesquisar(); return; }
+  st.seq++;
+  st.pendente = true;
+}
+
 export async function pesquisar() {
+  st.pendente = false;
   const meu = ++st.seq;
   st.carregando = true;
   $('tabela-wrap').classList.add('carregando');
@@ -310,8 +321,11 @@ function sairDaBusca() {
 }
 
 // ------------------------------------------------------------------ salvar busca (formulário simples)
-function abrirFormSalvar() {
-  const filtros = lerFiltros();
+/**
+ * Formulário "Salvar busca". Na Pesquisa salva o que está nos campos de filtro; o Mapa passa
+ * {filtros: estado.filtros, lugar: elemento onde o formulário aparece, onde: id da caixa de avisos}.
+ */
+export function abrirFormSalvar({ filtros = lerFiltros(), lugar = null, onde } = {}) {
   if (!filtros) return;
   const caixa = $('form-salvar') || el('div', { id: 'form-salvar', class: 'obra-info' });
   const nome = el('input', { type: 'text', maxlength: '200', placeholder: 'Nome da busca', value: estado.busca?.nome || '' });
@@ -324,8 +338,8 @@ function abrirFormSalvar() {
       await carregarBuscas();
       definirCriterios({ filtros, busca: { id: r.id, nome: nome.value.trim() } });
       desenharSelectBuscas();
-      mostrarAviso('info', `Busca “${nome.value.trim()}” salva. Ela será atualizada todo dia.`, 6000);
-      if (r.aviso) mostrarAviso('erro', r.aviso, 0);  // salva, mas sem a foto de hoje
+      mostrarAviso('info', `Busca “${nome.value.trim()}” salva. Ela será atualizada todo dia.`, 6000, onde);
+      if (r.aviso) mostrarAviso('erro', r.aviso, 0, onde);  // salva, mas sem a foto de hoje
     } catch (e) {
       msg.textContent = e.message; msg.classList.remove('hidden');
     }
@@ -335,7 +349,8 @@ function abrirFormSalvar() {
     el('div', { style: 'display:flex;gap:6px;margin-top:6px' },
       el('button', { class: 'btn mini', onclick: salvar }, 'Salvar'),
       el('button', { class: 'btn alt mini', onclick: () => caixa.remove() }, 'Cancelar')), msg);
-  $('filtros').querySelector('.botoes-filtro').after(caixa);
+  if (lugar) lugar.replaceChildren(caixa);
+  else $('filtros').querySelector('.botoes-filtro').after(caixa);
   nome.focus();
 }
 
@@ -344,7 +359,8 @@ function desenharObra() {
   const caixa = $('obra-info');
   if (!o) { caixa.classList.add('hidden'); caixa.replaceChildren(); return; }
   const f = (n) => n.toFixed(5).replace('.', ',');
-  caixa.replaceChildren(el('div', {}, el('b', {}, 'Obra: '), `${f(o.lat)}; ${f(o.lon)} · raio ${String(o.raio_km).replace('.', ',')} km`),
+  caixa.replaceChildren(el('div', {}, el('b', {}, 'Obra: '), o.nome ? [o.nome, el('br')] : null,
+    `${f(o.lat)}; ${f(o.lon)} · raio ${String(o.raio_km).replace('.', ',')} km`),
     el('button', { class: 'link', onclick: () => definirCriterios({ obra: null }) }, 'remover obra'));
   caixa.classList.remove('hidden');
 }
@@ -363,7 +379,8 @@ export const temSelecao = () => st.todos || st.sel.size > 0;
 // ------------------------------------------------------------------ início
 export function iniciarPesquisa() {
   iniciarFiltros();
-  definirAcaoKmz((p) => baixarKmz([p]));
+  // o KMZ do painel de detalhes mostra o progresso na aba de onde o painel foi aberto
+  definirAcaoKmz((p) => baixarKmz([p], {}, estado.aba === 'mapa' ? 'mapa-avisos' : undefined));
   ouvir('exportacao', desenharContador);
 
   const aplicar = () => {
@@ -378,7 +395,7 @@ export function iniciarPesquisa() {
     $(id).addEventListener('keydown', (ev) => { if (ev.key === 'Enter') aplicar(); });
   }
   $('b-limpar').addEventListener('click', () => { limparFiltros(); aplicar(); });
-  $('b-salvar').addEventListener('click', abrirFormSalvar);
+  $('b-salvar').addEventListener('click', () => abrirFormSalvar());
   $('f-busca').addEventListener('change', (ev) => {
     if (ev.target.value) abrirBusca(Number(ev.target.value));
     else sairDaBusca();
@@ -409,8 +426,9 @@ export function iniciarPesquisa() {
     desenhar();  // tira a tabela antiga já: nada dela pode ser marcado/exportado sob os critérios novos
     desenharSelectBuscas();
     desenharObra();
-    pesquisar();
+    pesquisarQuandoVisivel();
   });
-  ouvir('base-nova', () => pesquisar());
-  pesquisar();
+  ouvir('base-nova', pesquisarQuandoVisivel);
+  ouvir('aba', (aba) => { if (aba === 'pesquisa' && st.pendente) pesquisar(); });
+  pesquisarQuandoVisivel();
 }

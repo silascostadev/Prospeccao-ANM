@@ -146,6 +146,33 @@ def test_atualizar_busca_criterios_recomecam_fotos_e_versao(store):
     assert store.ultimas_duas_fotos(i) == (None, None)
 
 
+def test_obra_com_nome_gravada_e_lida(store):
+    i = store.criar_busca("A", Filtros(), Obra(-19.92, -43.94, 80, nome="Av. Exemplo, Belo Horizonte"))
+    assert store.obter_busca(i).obra.nome == "Av. Exemplo, Belo Horizonte"
+    assert store.listar_buscas()[0].obra.nome == "Av. Exemplo, Belo Horizonte"
+
+
+def test_obra_gravada_sem_nome_continua_legivel(tmp_path):
+    s = Store(tmp_path / "app.sqlite")
+    con = sqlite3.connect(tmp_path / "app.sqlite")
+    with con:  # como as buscas gravadas antes do campo nome
+        con.execute("INSERT INTO buscas (nome, filtros, obra, criada_em, alterada_em) VALUES "
+                    "('Antiga', '{}', '{\"lat\": -19.92, \"lon\": -43.94, \"raio_km\": 80}', 'x', 'x')")
+    con.close()
+    b = s.obter_busca(1)
+    assert b.obra == Obra(-19.92, -43.94, 80) and b.obra.nome is None
+
+
+def test_mudar_so_o_nome_da_obra_mantem_fotos(store):
+    i = store.criar_busca("A", Filtros(), Obra(-20.0, -44.0, 5))
+    v0 = store.obter_busca(i).versao
+    store.gravar_foto(i, D, [_linha("1/2020")])
+    assert store.atualizar_busca(i, "A", Filtros(), Obra(-20.0, -44.0, 5, nome="Rua Nova, Betim")) is False
+    b = store.obter_busca(i)
+    assert b.obra.nome == "Rua Nova, Betim" and b.versao == v0
+    assert store.ultimas_duas_fotos(i)[1] is not None
+
+
 def test_banco_sem_coluna_versao_e_migrado(tmp_path):
     caminho = tmp_path / "app.sqlite"
     con = sqlite3.connect(caminho)
