@@ -132,6 +132,58 @@ def test_dados_persistem_entre_instancias(tmp_path):
     assert s.ultimas_duas_fotos(i)[1] == [_linha("1/2020")]
 
 
+def test_atualizar_busca_criterios_recomecam_fotos_e_versao(store):
+    i = store.criar_busca("A", Filtros(), None)
+    v0 = store.obter_busca(i).versao
+    store.gravar_foto(i, D, [_linha("1/2020")])
+
+    assert store.atualizar_busca(i, "Outro nome", Filtros(), None) is False  # só renomear
+    assert store.obter_busca(i).versao == v0
+    assert store.ultimas_duas_fotos(i)[1] is not None
+
+    assert store.atualizar_busca(i, "Outro nome", Filtros(), Obra(-20.0, -44.0, 5)) is True
+    assert store.obter_busca(i).versao == v0 + 1
+    assert store.ultimas_duas_fotos(i) == (None, None)
+
+
+def test_banco_sem_coluna_versao_e_migrado(tmp_path):
+    caminho = tmp_path / "app.sqlite"
+    con = sqlite3.connect(caminho)
+    with con:
+        con.execute("CREATE TABLE buscas (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, "
+                    "filtros TEXT NOT NULL, obra TEXT, criada_em TEXT NOT NULL, alterada_em TEXT NOT NULL)")
+        con.execute("INSERT INTO buscas (nome, filtros, obra, criada_em, alterada_em) "
+                    "VALUES ('Antiga', '{}', NULL, 'x', 'x')")
+    con.close()
+    s = Store(caminho)
+    assert s.obter_busca(1).versao == 1
+    assert s.gravar_foto(1, D, [_linha("1/2020")], versao=1) is True
+
+
+def test_gravar_foto_com_versao_desatualizada_nao_grava(store):
+    i = store.criar_busca("A", Filtros(), None)
+    v = store.obter_busca(i).versao
+    store.atualizar_busca(i, "A", Filtros(selos=[]), None)
+    assert store.gravar_foto(i, D, [_linha("1/2020")], versao=v) is False
+    assert store.ultimas_duas_fotos(i) == (None, None)
+    assert store.gravar_foto(i, D, [_linha("1/2020")], versao=v + 1) is True
+    store.excluir_busca(i)
+    assert store.gravar_foto(i, D, [_linha("1/2020")], versao=v + 1) is False
+
+
+def test_foto_ilegivel_conta_como_nenhuma(store, tmp_path):
+    i = store.criar_busca("A", Filtros(), None)
+    store.gravar_foto(i, D, [_linha("1/2020")])
+    store.gravar_foto(i, D + timedelta(days=1), [_linha("2/2020")])
+    con = sqlite3.connect(tmp_path / "app.sqlite")
+    with con:
+        con.execute("UPDATE fotos SET dados = ? WHERE data = ?", (b"lixo", D.isoformat()))
+    con.close()
+    anterior, atual = store.ultimas_duas_fotos(i)
+    assert anterior is None and [l.processo for l in atual] == ["2/2020"]
+    assert store.foto_antes_de(i, D + timedelta(days=1)) is None
+
+
 # ---------------------------------------------------------------- grupos
 def test_grupos_padrao_quando_vazio(store):
     g = store.carregar_grupos()

@@ -54,7 +54,8 @@ def comparar(anterior: list[FotoLinha] | None, atual: list[FotoLinha]) -> Mudanc
 
     - novos: no resultado agora e fora do resultado antes;
     - fase_mudou / venceram (Vencido agora e não antes) / nova_dou (publicação mais recente): processos que
-      estavam no resultado antes e continuam nele, ou que saíram e cujo estado atual a foto guardou;
+      estavam no resultado antes, continuem nele ou tenham saído (a foto guarda o estado atual de quem saiu;
+      ex.: numa busca "sem D.O.U." a primeira publicação tira o processo do resultado e conta em nova_dou);
     - sairam: estavam no resultado e não estão mais, exceto os que saíram por terem vencido.
     """
     m = Mudancas(set(), set(), set(), set(), set())
@@ -66,21 +67,16 @@ def comparar(anterior: list[FotoLinha] | None, atual: list[FotoLinha]) -> Mudanc
 
     m.novos = set(agora) - set(antes)
     for p, a in antes.items():
-        n = agora.get(p)
+        n = agora.get(p) or fora.get(p)
+        venceu = n is not None and n.selo == VENCIDO and a.selo != VENCIDO
         if n is not None:
             if n.fase != a.fase:
                 m.fase_mudou.add(p)
-            if n.selo == VENCIDO and a.selo != VENCIDO:
+            if venceu:
                 m.venceram.add(p)
             if n.dou_data is not None and (a.dou_data is None or n.dou_data > a.dou_data):
                 m.nova_dou.add(p)
-            continue
-        n = fora.get(p)
-        if n is not None and n.fase != a.fase:
-            m.fase_mudou.add(p)
-        if n is not None and n.selo == VENCIDO and a.selo != VENCIDO:
-            m.venceram.add(p)
-        else:
+        if p not in agora and not venceu:
             m.sairam.add(p)
     return m
 
@@ -100,36 +96,64 @@ def fotografar(con, filtros: Filtros, obra: Obra | None, grupos: dict, hoje: dat
     return foto
 
 
-def _gravar_foto_de_partida(store: "Store", con, busca_id: int, filtros: Filtros, obra: Obra | None,
-                            hoje: date) -> None:
+def _tirar_e_gravar(store: "Store", con, busca_id: int, hoje: date, anterior_de_ontem: bool) -> bool:
+    """Lê a busca (com a versão) e depois os grupos, fotografa e grava só se a versão não mudou nesse meio
+    tempo (busca editada ou grupos alterados durante a foto). Devolve se gravou."""
+    busca = store.obter_busca(busca_id)
+    grupos = store.carregar_grupos()
+    anterior = store.foto_antes_de(busca_id, hoje) if anterior_de_ontem else None
+    foto = fotografar(con, busca.filtros, busca.obra, grupos, hoje, anterior)
+    gravou = store.gravar_foto(busca_id, hoje, foto, versao=busca.versao)
+    if not gravou:
+        log.info("busca salva %r mudou durante a foto; foto descartada", busca.nome)
+    return gravou
+
+
+def _gravar_foto_de_partida(store: "Store", con, busca_id: int, hoje: date) -> None:
     if con is None:  # ainda não há base: a primeira atualização grava a primeira foto
         return
-    store.gravar_foto(busca_id, hoje, fotografar(con, filtros, obra, store.carregar_grupos(), hoje, None))
+    _tirar_e_gravar(store, con, busca_id, hoje, anterior_de_ontem=False)
 
 
 def criar_busca_com_foto(store: "Store", con, nome: str, filtros: Filtros, obra: Obra | None, hoje: date) -> int:
     """Cria a busca salva e grava a foto de partida (com `con` = conexão à base; None = sem base)."""
     busca_id = store.criar_busca(nome, filtros, obra)
-    _gravar_foto_de_partida(store, con, busca_id, filtros, obra, hoje)
+    _gravar_foto_de_partida(store, con, busca_id, hoje)
     return busca_id
 
 
 def atualizar_busca_com_foto(store: "Store", con, busca_id: int, nome: str, filtros: Filtros, obra: Obra | None,
                              hoje: date) -> None:
-    """Grava a busca. Se os filtros ou a obra mudaram, apaga as fotos e grava uma nova foto de partida
-    (as fotos antigas são de outra pesquisa e gerariam mudanças falsas). Só renomear mantém as fotos."""
-    antiga = store.obter_busca(busca_id)
-    store.atualizar_busca(busca_id, nome, filtros, obra)
-    if antiga.filtros != filtros or antiga.obra != obra:
-        store.apagar_fotos(busca_id)
-        _gravar_foto_de_partida(store, con, busca_id, filtros, obra, hoje)
+    """Grava a busca. Se os filtros ou a obra mudaram, as fotos são apagadas (eram de outra pesquisa e
+    gerariam mudanças falsas) e uma nova foto de partida é gravada. Só renomear mantém as fotos."""
+    if store.atualizar_busca(busca_id, nome, filtros, obra):
+        _gravar_foto_de_partida(store, con, busca_id, hoje)
+
+
+def salvar_grupos_com_fotos(store: "Store", con, grupos: dict, hoje: date) -> list[int]:
+    """Grava os grupos de substâncias e recomeça as fotos (nova foto de partida) de cada busca salva cujos
+    filtros usam um grupo incluído, removido ou alterado: o "grupo:X" passou a significar outra coisa.
+    Devolve os ids dessas buscas. Uma busca com erro não impede as outras (RuntimeError no fim)."""
+    ids = store.salvar_grupos_e_recomecar(grupos)
+    falhas = []
+    for busca_id in ids:
+        try:
+            _gravar_foto_de_partida(store, con, busca_id, hoje)
+        except Exception as e:
+            log.error("foto de partida da busca salva %d falhou: %s", busca_id, e, exc_info=True)
+            falhas.append(_nome_bruto(store, busca_id))
+    if falhas:
+        raise RuntimeError("grupos salvos, mas a foto de partida falhou para: " + ", ".join(falhas))
+    return ids
 
 
 def recalcular_fotos(cfg: Config, hoje: date) -> None:
     """Grava a foto de hoje de cada busca salva e apaga as fotos com mais de 90 dias.
 
     Usada como `pos_carga` da atualização. Uma busca com erro não impede as outras; no fim, se alguma
-    falhou, levanta RuntimeError com os nomes (a atualização registra isso como aviso).
+    falhou, levanta RuntimeError com os nomes (a atualização registra isso como aviso). Uma busca editada
+    durante a própria foto não é falha: a foto é descartada (a edição já gravou a foto de partida).
+    Uma foto anterior ilegível conta como nenhuma.
     """
     from prospec.salvas.store import Store
 
@@ -138,23 +162,16 @@ def recalcular_fotos(cfg: Config, hoje: date) -> None:
     falhas: list[str] = []
     ids = store.ids_buscas()
     if ids:
-        grupos = store.carregar_grupos()
         con = duckdb.connect(str(pasta / ARQ_BASE), read_only=True)
         try:
             for busca_id in ids:
                 try:
-                    busca = store.obter_busca(busca_id)
+                    _tirar_e_gravar(store, con, busca_id, hoje, anterior_de_ontem=True)
                 except Exception as e:
-                    log.error("busca salva %d ilegível: %s", busca_id, e, exc_info=True)
+                    if isinstance(e, KeyError) and busca_id not in store.ids_buscas():
+                        continue  # excluída durante a atualização
+                    log.error("foto da busca salva %d falhou: %s", busca_id, e, exc_info=True)
                     falhas.append(_nome_bruto(store, busca_id))
-                    continue
-                try:
-                    anterior = store.foto_antes_de(busca_id, hoje)
-                    foto = fotografar(con, busca.filtros, busca.obra, grupos, hoje, anterior)
-                    store.gravar_foto(busca_id, hoje, foto)
-                except Exception as e:
-                    log.error("foto da busca salva %r falhou: %s", busca.nome, e, exc_info=True)
-                    falhas.append(busca.nome)
         finally:
             con.close()
     store.limpar_fotos(antes_de=hoje - timedelta(days=DIAS_HISTORICO))
@@ -163,8 +180,10 @@ def recalcular_fotos(cfg: Config, hoje: date) -> None:
 
 
 def _nome_bruto(store: "Store", busca_id: int) -> str:
-    """Nome de uma busca cujos filtros não puderam ser lidos (para a mensagem de erro)."""
+    """Nome da busca para mensagens de erro (mesmo com filtros ilegíveis)."""
     try:
         return store.nome_busca(busca_id)
     except Exception:
         return f"#{busca_id}"
+
+

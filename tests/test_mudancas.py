@@ -8,7 +8,7 @@ import pytest
 from prospec.busca.filtros import Filtros, Obra
 from prospec.config import Config
 from prospec.salvas.mudancas import (FotoLinha, Mudancas, atualizar_busca_com_foto, comparar, criar_busca_com_foto,
-                                     fotografar, recalcular_fotos)
+                                     fotografar, recalcular_fotos, salvar_grupos_com_fotos)
 from prospec.salvas.store import Store
 from prospec.substancias import GRUPOS_PADRAO
 
@@ -76,6 +76,14 @@ def test_saiu_por_mudar_de_fase():
     m = comparar([L("1/2020", fase="Autorização de Pesquisa")],
                  [L("1/2020", fase="Requerimento de Lavra", no_resultado=False)])
     assert (m.fase_mudou, m.sairam, m.venceram) == ({"1/2020"}, {"1/2020"}, set())
+
+
+def test_saiu_com_nova_publicacao_conta_em_nova_dou():
+    # busca com dou="sem": a primeira publicação tira o processo do resultado
+    m = comparar([L("1/2020", dou=None), L("2/2020", dou=date(2020, 1, 1))],
+                 [L("1/2020", dou=date(2026, 12, 1), no_resultado=False),
+                  L("2/2020", dou=date(2026, 12, 2), no_resultado=False)])
+    assert (m.nova_dou, m.sairam) == ({"1/2020", "2/2020"}, {"1/2020", "2/2020"})
 
 
 def test_saiu_ja_vencido_ou_sumiu_da_base_conta_em_sairam():
@@ -185,6 +193,49 @@ def test_busca_quebrada_nao_impede_as_outras(cfg, store):
     assert store.ultimas_duas_fotos(ruim) == (None, None)
 
 
+def test_recalcular_nao_grava_foto_se_criterios_mudaram_durante(cfg, store, monkeypatch):
+    import prospec.salvas.mudancas as M
+    editada = store.criar_busca("Editada", Filtros(), None)
+    renomeada = store.criar_busca("Renomeada", Filtros(), None)
+    original = M.fotografar
+
+    def fotografar_e_editar(con, filtros, obra, grupos, hoje, anterior):
+        store.atualizar_busca(editada, "Editada", Filtros(selos=[]), None)
+        store.atualizar_busca(renomeada, "Novo nome", Filtros(), None)
+        return original(con, filtros, obra, grupos, hoje, anterior)
+
+    monkeypatch.setattr(M, "fotografar", fotografar_e_editar)
+    recalcular_fotos(cfg, HOJE)  # não é falha
+    assert store.ultimas_duas_fotos(editada) == (None, None)
+    assert store.ultimas_duas_fotos(renomeada)[1] is not None
+
+
+def test_recalcular_busca_excluida_durante_nao_e_falha(cfg, store, monkeypatch):
+    import prospec.salvas.mudancas as M
+    i = store.criar_busca("Some", Filtros(), None)
+    original = M.fotografar
+
+    def fotografar_e_excluir(*a):
+        store.excluir_busca(i)
+        return original(*a)
+
+    monkeypatch.setattr(M, "fotografar", fotografar_e_excluir)
+    recalcular_fotos(cfg, HOJE)
+    assert store.ultimas_duas_fotos(i) == (None, None)
+
+
+def test_recalcular_com_foto_anterior_ilegivel(cfg, store):
+    i = store.criar_busca("Padrão", Filtros(), None)
+    store.gravar_foto(i, HOJE - timedelta(days=1), [L("999001/2010")])
+    con = sqlite3.connect(cfg.data_dir / "app.sqlite")
+    with con:
+        con.execute("UPDATE fotos SET dados = ?", (b"lixo",))
+    con.close()
+    recalcular_fotos(cfg, HOJE)
+    anterior, atual = store.ultimas_duas_fotos(i)
+    assert anterior is None and "999001/2010" in _procs(atual)
+
+
 def test_recalcular_sem_buscas_cria_o_banco(cfg):
     recalcular_fotos(cfg, HOJE)
     assert Store(cfg.data_dir / "app.sqlite").listar_buscas() == []
@@ -211,6 +262,41 @@ def test_renomear_mantem_fotos(store, con):
     anterior, atual = store.ultimas_duas_fotos(i)
     assert anterior is not None and _procs(atual) == ["1/2000"]
     assert store.obter_busca(i).nome == "Novo nome"
+
+
+def test_salvar_grupos_recomeca_buscas_que_usam_grupo_alterado(store, con):
+    usa_areia = criar_busca_com_foto(store, con, "Areia", Filtros(selos=TODOS_SELOS, substancias=["grupo:Areia"]),
+                                     None, HOJE - timedelta(days=1))
+    usa_cascalho = criar_busca_com_foto(store, con, "Cascalho", Filtros(substancias=["grupo:Cascalho/Saibro"]),
+                                        None, HOJE - timedelta(days=1))
+    usa_brita = criar_busca_com_foto(store, con, "Brita", Filtros(substancias=["grupo:Brita"]), None,
+                                     HOJE - timedelta(days=1))
+    sem_grupo = criar_busca_com_foto(store, con, "Sem grupo", Filtros(substancias=["AREIA"]), None,
+                                     HOJE - timedelta(days=1))
+    for i in (usa_areia, usa_cascalho, usa_brita, sem_grupo):
+        store.gravar_foto(i, HOJE, [L("1/2000")])
+
+    grupos = store.carregar_grupos()
+    grupos["Areia"] = ["GNAISSE"]       # alterado
+    del grupos["Cascalho/Saibro"]       # removido
+    grupos["Novo"] = ["SAIBRO"]         # novo (nenhuma busca usa)
+    recomecadas = salvar_grupos_com_fotos(store, con, grupos, HOJE)
+
+    assert sorted(recomecadas) == sorted([usa_areia, usa_cascalho])
+    assert store.carregar_grupos() == grupos
+    anterior, atual = store.ultimas_duas_fotos(usa_areia)
+    assert anterior is None and _procs(atual) == ["999002/2019"]  # já com o grupo novo
+    assert store.ultimas_duas_fotos(usa_cascalho)[0] is None
+    for i in (usa_brita, sem_grupo):
+        anterior, atual = store.ultimas_duas_fotos(i)
+        assert anterior is not None and _procs(atual) == ["1/2000"]
+
+
+def test_salvar_grupos_sem_base_so_apaga_fotos(store):
+    i = store.criar_busca("Areia", Filtros(substancias=["grupo:Areia"]), None)
+    store.gravar_foto(i, HOJE, [L("1/2000")])
+    assert salvar_grupos_com_fotos(store, None, {"Areia": ["SAIBRO"]}, HOJE) == [i]
+    assert store.ultimas_duas_fotos(i) == (None, None)
 
 
 @pytest.mark.parametrize("filtros, obra", [
