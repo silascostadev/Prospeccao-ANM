@@ -554,6 +554,23 @@ def test_index(client):
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
 
 
+def test_static_js_e_css_com_mime_certo_mesmo_com_registro_do_windows_errado(pasta):
+    # No Windows, o registro pode mapear .js para text/plain; com nosniff o navegador bloquearia o script.
+    import mimetypes
+    mimetypes.add_type("text/plain", ".js")
+    mimetypes.add_type("text/plain", ".css")
+    with _cliente(pasta) as c:
+        js = c.get("/static/app.js")
+        css = c.get("/static/style.css")
+    assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
+    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
+
+
+def test_static_sem_cache_velho(client):
+    # depois de atualizar o app, o navegador precisa revalidar os módulos JS (senão mistura versões)
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+
+
 def test_host_estranho_recusado(pasta):
     app = create_app(Config(data_dir=pasta), atualizar_ao_iniciar=False, relogio=lambda: AGORA)
     with TestClient(app, base_url="http://exemplo.com") as c:

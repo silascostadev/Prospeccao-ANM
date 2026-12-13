@@ -1,7 +1,103 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><title>Prospecção ANM</title></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prospecção ANM</title>
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/app.js"></script>
+</head>
 <body>
-<p>Prospecção ANM: a interface ainda está sendo montada. A API responde em <code>/api/status</code>.</p>
+<header>
+  <b>⛏ Prospecção ANM</b>
+  <nav id="abas">
+    <a class="on" data-aba="pesquisa" href="#pesquisa">Pesquisa</a>
+    <a data-aba="mapa" href="#mapa">Mapa / Raio da obra</a>
+    <a data-aba="salvas" href="#salvas">Buscas salvas</a>
+  </nav>
+  <span class="upd" id="status-base">Carregando…</span>
+</header>
+<div id="faixa-erro" class="faixa-erro hidden" role="alert"></div>
+
+<!-- ============ PESQUISA ============ -->
+<section id="aba-pesquisa">
+  <div id="banner-mudancas" class="banner hidden"></div>
+  <div class="wrap">
+    <aside class="filters" id="filtros">
+      <h4>Busca salva</h4>
+      <select id="f-busca"><option value="">— nenhuma —</option></select>
+
+      <h4>Fase atual <small>(várias)</small></h4>
+      <div class="lista-checks" id="f-fases"><span class="note">carregando…</span></div>
+
+      <h4>Validade</h4>
+      <div id="f-selos"></div>
+      <label><input type="checkbox" id="f-vence90"> Vence em até 90 dias</label>
+      <div class="note">Nenhum selo marcado = todos.</div>
+
+      <h4>Substâncias <small>(grupos ou nomes)</small></h4>
+      <div id="f-substancias"></div>
+
+      <h4>Tipo de uso</h4>
+      <div id="f-usos"></div>
+
+      <h4>Local</h4>
+      <div id="f-ufs"></div>
+      <div id="f-municipios" style="margin-top:4px"></div>
+      <div id="obra-info" class="obra-info hidden"></div>
+
+      <h4>Área (ha)</h4>
+      <div class="areas">
+        <input type="text" id="f-area-min" placeholder="mín" inputmode="decimal">
+        <input type="text" id="f-area-max" placeholder="máx" inputmode="decimal">
+      </div>
+      <div id="f-area-erro" class="erro-campo hidden"></div>
+
+      <h4>Titular / CPF-CNPJ / Nº processo</h4>
+      <input type="text" id="f-texto" placeholder="texto livre" maxlength="200">
+
+      <h4>Publicação D.O.U.</h4>
+      <select id="f-dou">
+        <option value="tanto_faz">Tanto faz</option>
+        <option value="com">Com publicação</option>
+        <option value="sem">Sem publicação</option>
+      </select>
+
+      <div class="botoes-filtro">
+        <button class="btn" id="b-pesquisar">Pesquisar</button>
+        <button class="btn alt" id="b-salvar">Salvar busca</button>
+        <button class="btn alt" id="b-limpar" title="Voltar aos filtros padrão">Limpar</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="bar">
+        <span class="count" id="contador">—</span>
+        <button class="btn alt" id="b-todos" disabled>☑ Selecionar todos</button>
+        <button class="btn green" id="b-excel" disabled>⬇ Exportar Excel</button>
+        <button class="btn alt" id="b-kmz" disabled>⬇ KMZ dos selecionados</button>
+        <button class="btn alt" id="b-mapa">Ver no mapa</button>
+      </div>
+      <div id="avisos-resultado"></div>
+      <div class="tbl" id="tabela-wrap">
+        <table id="tabela"><thead></thead><tbody></tbody></table>
+        <div class="vazio hidden" id="tabela-vazia"></div>
+      </div>
+      <div class="paginacao" id="paginacao"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MAPA (Tarefa 11) ============ -->
+<section id="aba-mapa" class="hidden">
+  <div class="vazio-aba">O mapa com o raio da obra ainda está sendo montado. Os filtros da Pesquisa valerão aqui também.</div>
+</section>
+
+<!-- ============ BUSCAS SALVAS (Tarefa 12) ============ -->
+<section id="aba-salvas" class="hidden">
+  <div class="vazio-aba">A lista de buscas salvas ainda está sendo montada. Por enquanto, abra uma busca salva pelo campo “Busca salva” na Pesquisa.</div>
+</section>
+
+<div id="painel-detalhes" class="hidden"></div>
 </body>
 </html>

@@ -15,6 +15,7 @@ import dataclasses
 import json
 import logging
 import math
+import mimetypes
 import re
 import threading
 import time
@@ -564,6 +565,8 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.url.path.startswith("/static/"):
+            resp.headers.setdefault("Cache-Control", "no-cache")  # revalida os módulos JS após atualizar o app
         return resp
 
     # por último = mais externo: o Host é conferido antes de tudo
@@ -577,6 +580,9 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
             raise HTTPException(404, "A página do app (static/index.html) não foi encontrada.")
         return FileResponse(pagina, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
+    # O registro do Windows pode mapear .js para text/plain; com nosniff o navegador recusaria o script.
+    mimetypes.add_type("text/javascript", ".js")
+    mimetypes.add_type("text/css", ".css")
     if PASTA_STATIC.is_dir():
         app.mount("/static", StaticFiles(directory=PASTA_STATIC), name="static")
 
