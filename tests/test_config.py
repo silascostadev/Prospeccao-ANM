@@ -1,0 +1,33 @@
+from pathlib import Path
+
+from prospec.config import Config, load_config, save_config
+
+
+def test_config_padrao_e_roundtrip(tmp_path):
+    caminho = tmp_path / "nao_existe" / "config.json"
+
+    cfg = load_config(caminho)
+    assert cfg.horario_atualizacao == "07:00"
+    assert cfg.porta == 8765
+
+    cfg.horario_atualizacao = "05:30"
+    save_config(cfg, caminho)
+
+    assert load_config(caminho).horario_atualizacao == "05:30"
+
+
+def test_data_dir_padrao(monkeypatch):
+    monkeypatch.delenv("PROSPEC_DATA_DIR", raising=False)
+
+    assert Config().data_dir == Path(r"C:\ProspeccaoANM\dados")
+
+
+def test_data_dir_pela_variavel_de_ambiente(monkeypatch, tmp_path):
+    monkeypatch.setenv("PROSPEC_DATA_DIR", str(tmp_path))
+
+    save_config(Config(horario_atualizacao="05:30"))
+
+    assert (tmp_path / "config.json").is_file()
+    cfg = load_config()
+    assert cfg.data_dir == tmp_path
+    assert cfg.horario_atualizacao == "05:30"

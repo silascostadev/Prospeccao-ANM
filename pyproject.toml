@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prospeccao-anm"
+version = "0.1.0"
+description = "Prospecção de processos minerários da ANM (aplicativo local)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "duckdb",
+    "pyogrio",
+    "geopandas",
+    "shapely>=2",
+    "pyproj",
+    "openpyxl",
+    "simplekml",
+    "httpx",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["prospec*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
