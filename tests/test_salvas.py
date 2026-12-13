@@ -195,3 +195,14 @@ def test_grupos_padrao_quando_vazio(store):
 def test_salvar_grupos(store):
     store.salvar_grupos({"Meu grupo": ["AREIA", "SAIBRO"]})
     assert store.carregar_grupos() == {"Meu grupo": ["AREIA", "SAIBRO"]}
+
+
+def test_ultimas_fotos_com_datas(store):
+    i = store.criar_busca("A", Filtros(), None)
+    assert store.ultimas_fotos(i) == []
+    store.gravar_foto(i, D - timedelta(days=2), [_linha("1/2020")])
+    store.gravar_foto(i, D - timedelta(days=1), [_linha("2/2020"), _linha("3/2020", no_resultado=False)])
+    store.gravar_foto(i, D, [_linha("4/2020")])
+    fotos = store.ultimas_fotos(i)
+    assert [d for d, _ in fotos] == [D, D - timedelta(days=1)]
+    assert [l.processo for l in fotos[1][1]] == ["2/2020", "3/2020"]

@@ -240,6 +240,14 @@ class Store:
         fotos = [_decodificar_ou_none(b) for b in blobs] + [None, None]
         return fotos[1], fotos[0]
 
+    def ultimas_fotos(self, busca_id: int, n: int = 2) -> list[tuple[date, list[FotoLinha] | None]]:
+        """As `n` fotos mais recentes, da mais nova para a mais velha, com a data de cada uma (lidas na
+        mesma consulta). Uma foto ilegível vem como (data, None)."""
+        with self._conectar() as con:
+            linhas = con.execute("SELECT data, dados FROM fotos WHERE busca_id = ? ORDER BY data DESC LIMIT ?",
+                                 (busca_id, n)).fetchall()
+        return [(date.fromisoformat(d), _decodificar_ou_none(b)) for d, b in linhas]
+
     def foto_antes_de(self, busca_id: int, data: date) -> list[FotoLinha] | None:
         """A foto mais recente com data anterior a `data` (None se não houver ou se estiver ilegível)."""
         with self._conectar() as con:
