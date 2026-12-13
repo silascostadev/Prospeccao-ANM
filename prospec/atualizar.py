@@ -390,7 +390,8 @@ def main(argv: list[str] | None = None) -> int:
             log.info("base em dia; nada a fazer")
             _desligar_log(h)
             return 0
-        rel = atualizar(cfg, baixar_fn=baixar)
+        from prospec.salvas.mudancas import recalcular_fotos
+        rel = atualizar(cfg, baixar_fn=baixar, pos_carga=recalcular_fotos)
         return 0 if rel.ok else 1
     finally:
         if console is not None:

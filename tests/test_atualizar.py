@@ -326,3 +326,19 @@ def test_cli_sucesso(cfg, monkeypatch, zips_exemplo, sem_console):
 
     assert A.main([]) == 0
     assert ler_status(cfg)["ultima_ok"] is not None
+
+
+def test_cli_grava_fotos_das_buscas_salvas(cfg, monkeypatch, zips_exemplo, sem_console):
+    from prospec.busca.filtros import Filtros
+    from prospec.salvas.store import Store
+
+    monkeypatch.setenv("PROSPEC_DATA_DIR", str(cfg.data_dir))
+    sig, scm = zips_exemplo()
+    monkeypatch.setattr(A, "baixar", baixar_de(sig, scm))
+    store = Store(cfg.data_dir / "app.sqlite")
+    i = store.criar_busca("Todos", Filtros(selos=[]), None)
+
+    assert A.main([]) == 0
+    assert not any("buscas salvas" in a for a in ler_status(cfg)["avisos"])
+    anterior, atual = store.ultimas_duas_fotos(i)
+    assert anterior is None and "999001/2010" in {l.processo for l in atual}

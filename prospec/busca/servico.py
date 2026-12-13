@@ -169,6 +169,16 @@ def pesquisar(con, filtros: Filtros, obra: Obra | None, grupos: dict, hoje: date
     return resultado
 
 
+def situacao_hoje(con, processos: list[str], hoje: date) -> list[Linha]:
+    """Linhas (com o selo na data `hoje`) dos processos pedidos que existem na base, sem filtro algum."""
+    if not processos:
+        return []
+    colunas = ", ".join(_SELO_HOJE + " AS selo" if c == "selo" else c for c in _COLUNAS)
+    linhas = con.execute(f"SELECT {colunas} FROM processos WHERE processo IN (SELECT unnest($ps))",
+                         {"ps": list(processos), "hoje": hoje}).fetchall()
+    return [Linha(*r) for r in linhas]
+
+
 def geometrias(con, processos: list[str]) -> dict[str, BaseGeometry]:
     """Geometria (WGS84) de cada processo pedido que existe e tem área."""
     if not processos:
