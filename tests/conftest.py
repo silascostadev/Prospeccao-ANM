@@ -13,10 +13,10 @@ Os valores esperados abaixo valem para hoje = HOJE_EXEMPLO (13/12/2026):
 
 | processo    | fase SCM            | selo           | vencimento | D.O.U.     | observação |
 |-------------|---------------------|----------------|------------|------------|------------|
-| 999001/2010 | Licenciamento       | Válido         | 14/10/2029 | 08/03/2016 | 2 polígonos; arrendatário com CPF mascarado; evento D.O.U. futuro (2027) ignorado |
-| 999002/2019 | Autorização de Pesquisa | Vencido    | 01/10/2023 | 23/09/2019 | GNAISSE (Brita) |
+| 999001/2010 | Licenciamento       | Válido         | 14/10/2029 | 08/03/2016 | 2 polígonos; arrendatário com CPF mascarado; evento D.O.U. futuro (2027) ignorado; GRANITO só a partir de 2027 (não entra) |
+| 999002/2019 | Autorização de Pesquisa | Vencido    | 01/10/2023 | 23/09/2019 | GNAISSE (Brita); titular e arrendatário que só começam em 2027 (não entram) |
 | 999003/2015 | Concessão de Lavra  | Sem vencimento | —          | —          | titular sem CPF/CNPJ; geometria inválida (laço); 2 municípios; substância encerrada |
-| 999004/2020 | (SIGMINE) REQUERIMENTO DE PESQUISA | Sem título | — | —   | sem dados no SCM |
+| 999004/2020 | (SIGMINE) REQUERIMENTO DE PESQUISA | Sem título | — | —   | sem dados no SCM; titular = NOME do SIGMINE |
 | 999005/2018 | Licenciamento       | Válido         | 01/02/2027 | 10/03/2025 | 2 titulares; arrendatário com CNPJ; UF só no SCM; situação desconhecida num ato antigo |
 
 O SCM ainda traz 999.009/2000, que não está no SIGMINE e não pode entrar na base.
@@ -107,6 +107,8 @@ DSProcesso;IDPessoa;IDTipoRelacao;IDTipoResponsabilidadeTecnica;IDTipoRepresenta
 999.001/2010;99000003;9;0;;;2010-05-10;
 999.001/2010;99000006;1;0;;;2005-01-01;2010-05-09
 999.002/2019;99000002;1;0;;;2019-02-01;
+999.002/2019;99000008;2;0;;2030-12-31;2027-01-01;
+999.002/2019;99000005;1;0;;;2027-01-01;
 999.003/2015;99000004;1;0;;;2015-01-20;
 999.005/2018;99000007;1;0;;;2018-07-01;
 999.005/2018;99000005;1;0;;;2018-07-01;
@@ -128,6 +130,7 @@ IDPessoa;NRCPFCNPJ;TPPessoa;NMPessoa
     "ProcessoSubstancia.txt": """\
 DSProcesso;IDSubstancia;IDTipoUsoSubstancia;IDMotivoEncerramentoSubstancia;DTInicioVigencia;DTFimVigencia
 999.001/2010;200200;1;;2010-05-10;
+999.001/2010;706100;9;;2027-03-01;
 999.002/2019;705700;9;;2019-02-01;
 999.003/2015;706100;9;;2015-01-20;
 999.003/2015;200200;1;;2015-01-20;

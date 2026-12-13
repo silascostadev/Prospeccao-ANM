@@ -44,8 +44,12 @@ class RelatorioCarga:
 
 # Colunas do SIGMINE que a carga usa (NOME, ID, ULT_EVENTO... não são necessárias).
 SIG_COLUNAS_USADAS = (C.COL_SIG_DSPROCESSO, C.COL_SIG_AREA_HA, C.COL_SIG_FASE, C.COL_SIG_SUBS,
-                      C.COL_SIG_USO, C.COL_SIG_UF)
+                      C.COL_SIG_USO, C.COL_SIG_UF, C.COL_SIG_NOME)
 NAO_INFORMADO = "não informado"
+# Proteção contra base "esvaziada" por mudança de formato: acima desta fração de processos do
+# SIGMINE sem dados no SCM, a carga falha. Só vale com pelo menos MIN_PROCESSOS_REGRA_SEM_SCM processos.
+MAX_FRACAO_SEM_SCM = 0.05
+MIN_PROCESSOS_REGRA_SEM_SCM = 100
 _BLOCO = 16 * 1024 * 1024  # bytes lidos por vez dos .txt do SCM
 _SEP = "; "
 
@@ -191,12 +195,14 @@ def _ler_sigmine(shp: Path, avisos: list[str]) -> pd.DataFrame:
         "subs_sig": gdf[C.COL_SIG_SUBS].to_numpy(),
         "uso_sig": gdf[C.COL_SIG_USO].to_numpy(),
         "uf_sig": gdf[C.COL_SIG_UF].to_numpy(),
+        "nome_sig": gdf[C.COL_SIG_NOME].to_numpy(),
     })
     grupos = atributos.groupby("ds", sort=True)
     df = grupos.agg(area_ha=("area_ha", "sum"), fase_sig=("fase_sig", "first"), subs_sig=("subs_sig", "first"),
-                    uso_sig=("uso_sig", "first"), uf_sig=("uf_sig", "first")).reset_index()
+                    uso_sig=("uso_sig", "first"), uf_sig=("uf_sig", "first"),
+                    nome_sig=("nome_sig", "first")).reset_index()
     df["area_ha"] = df["area_ha"].round(2)
-    for coluna in ("fase_sig", "subs_sig", "uso_sig", "uf_sig"):
+    for coluna in ("fase_sig", "subs_sig", "uso_sig", "uf_sig", "nome_sig"):
         df[coluna] = df[coluna].map(_sem_dado)
     df.insert(1, "processo", df["ds"].map(canonico))
     if df["processo"].duplicated().any():
@@ -311,9 +317,13 @@ def _ilegiveis(con, tabela: str, coluna: str) -> tuple[int, list[str]]:
     return n, exemplos
 
 
-def _vigente(coluna: str) -> str:
-    """Relação/substância em vigor: fim de vigência vazio ou >= hoje ($hoje)."""
-    return f"(nullif(trim({coluna}), '') IS NULL OR {_data(coluna)} >= $hoje)"
+def _vigente(inicio: str, fim: str) -> str:
+    """Relação/substância em vigor ($hoje): início vazio ou <= hoje E fim vazio ou >= hoje.
+
+    Data ilegível (não vazia) não conta como vigente; vira aviso em _montar.
+    """
+    return (f"((nullif(trim({inicio}), '') IS NULL OR {_data(inicio)} <= $hoje) AND "
+            f"(nullif(trim({fim}), '') IS NULL OR {_data(fim)} >= $hoje))")
 
 
 def _montar(shp: Path, scm_zip: Path, tmp: Path, saida: Path, hoje: date) -> RelatorioCarga:
@@ -339,21 +349,22 @@ def _montar(shp: Path, scm_zip: Path, tmp: Path, saida: Path, hoje: date) -> Rel
                 f"{C.SCM_ARQ_TITULO}/{C.COL_TITULO_DATA_PUBLICACAO}: {n} data(s) ilegível(is), ex.: {ex}")
         for tabela, arquivo, coluna in (
             ("t_evento", C.SCM_ARQ_EVENTO, C.COL_EVENTO_DATA),
+            ("t_pp", C.SCM_ARQ_PESSOA, C.COL_PP_INICIO_VIGENCIA),
             ("t_pp", C.SCM_ARQ_PESSOA, C.COL_PP_FIM_VIGENCIA),
+            ("t_ps", C.SCM_ARQ_SUBSTANCIA, C.COL_PS_INICIO_VIGENCIA),
             ("t_ps", C.SCM_ARQ_SUBSTANCIA, C.COL_PS_FIM_VIGENCIA),
         ):
             n, ex = _ilegiveis(con, tabela, coluna)
             if n:
-                avisos.append(f"{arquivo}/{coluna}: {n} data(s) ilegível(is) ignorada(s), ex.: {ex}")
+                avisos.append(f"{arquivo}/{coluna}: {n} data(s) ilegível(is) (não vigente), ex.: {ex}")
 
         _tabelas_trabalho(con, hoje)
-        _selos(con, hoje, avisos)
-
-        n_sem_scm = con.execute("SELECT count(*) FROM sig WHERE ds NOT IN (SELECT DSProcesso FROM t_processo)"
-                                ).fetchone()[0]
+        n_sem_scm = _conferir_conteudo(con)
         if n_sem_scm:
             avisos.insert(0, f"{n_sem_scm} processo(s) do SIGMINE sem dados no Cadastro Mineiro (SCM): "
-                             "selo Sem título")
+                             "selo Sem título, titular do SIGMINE")
+        _titular_do_sigmine(con)
+        _selos(con, hoje, avisos)
 
         con.execute(f"ATTACH '{_sql_texto(saida.as_posix())}' AS saida")
         _tabelas_finais(con, hoje)
@@ -362,6 +373,39 @@ def _montar(shp: Path, scm_zip: Path, tmp: Path, saida: Path, hoje: date) -> Rel
     finally:
         con.close()
     return RelatorioCarga(n_processos=n_processos, avisos=avisos)
+
+
+def _conferir_conteudo(con) -> int:
+    """Falha se a base sairia "esvaziada" por mudança de formato. Devolve nº de processos sem SCM."""
+    problemas = []
+    relacoes = {r[0] for r in con.execute(f"SELECT {C.COL_TIPO_RELACAO_DESCRICAO} FROM d_relacao").fetchall()}
+    for papel, descricoes in (("titular", C.TIPO_RELACAO_TITULAR), ("arrendatário", C.TIPO_RELACAO_ARRENDATARIO)):
+        if not descricoes & relacoes:
+            problemas.append(f"{C.SCM_ARQ_TIPO_RELACAO}: não há a relação de {papel} "
+                             f"({', '.join(sorted(descricoes))})")
+    n_titulares = con.execute("SELECT count(*) FROM w_pessoas WHERE list_contains(?, tipo)",
+                              [sorted(C.TIPO_RELACAO_TITULAR)]).fetchone()[0]
+    if n_titulares == 0:
+        problemas.append(f"{C.SCM_ARQ_PESSOA}: nenhuma relação de titular em vigor")
+    if con.execute("SELECT count(*) FROM w_eventos WHERE eh_dou").fetchone()[0] == 0:
+        problemas.append(f"{C.SCM_ARQ_EVENTO}: nenhum evento de publicação no D.O.U.")
+    n_sig, n_sem_scm = con.execute(
+        "SELECT count(*), count(*) FILTER (ds NOT IN (SELECT DSProcesso FROM t_processo)) FROM sig").fetchone()
+    if n_sig >= MIN_PROCESSOS_REGRA_SEM_SCM and n_sem_scm > MAX_FRACAO_SEM_SCM * n_sig:
+        problemas.append(f"{n_sem_scm} de {n_sig} processos do SIGMINE sem dados no Cadastro Mineiro "
+                         f"(limite {MAX_FRACAO_SEM_SCM:.0%})")
+    if problemas:
+        raise FormatoANMError("dados da ANM incompletos: " + "; ".join(problemas))
+    return n_sem_scm
+
+
+def _titular_do_sigmine(con) -> None:
+    """Processo sem dados no SCM: titular = NOME do SIGMINE, documento "não informado"."""
+    con.execute(f"""
+        INSERT INTO w_pessoas
+        SELECT processo, ?, nome_sig, '{NAO_INFORMADO}' FROM sig
+        WHERE nome_sig IS NOT NULL AND ds NOT IN (SELECT {C.COL_DSPROCESSO} FROM t_processo)
+    """, [sorted(C.TIPO_RELACAO_TITULAR)[0]])
 
 
 def _tabelas_trabalho(con, hoje: date) -> None:
@@ -407,7 +451,7 @@ def _tabelas_trabalho(con, hoje: date) -> None:
         JOIN sig s ON s.ds = pp.{C.COL_DSPROCESSO}
         LEFT JOIN d_pessoa pe ON pe.{C.COL_PESSOA_ID} = pp.{C.COL_PP_PESSOA_ID}
         LEFT JOIN d_relacao r ON r.{C.COL_TIPO_RELACAO_ID} = pp.{C.COL_PP_TIPO_RELACAO}
-        WHERE {_vigente('pp.' + C.COL_PP_FIM_VIGENCIA)}
+        WHERE {_vigente('pp.' + C.COL_PP_INICIO_VIGENCIA, 'pp.' + C.COL_PP_FIM_VIGENCIA)}
     """, p)
     con.execute(f"""
         CREATE TABLE w_substancias AS
@@ -416,7 +460,7 @@ def _tabelas_trabalho(con, hoje: date) -> None:
         JOIN sig s ON s.ds = ps.{C.COL_DSPROCESSO}
         JOIN d_substancia su ON su.{C.COL_SUBSTANCIA_ID} = ps.{C.COL_PS_SUBSTANCIA_ID}
         LEFT JOIN d_uso u ON u.{C.COL_USO_ID} = ps.{C.COL_PS_USO_ID}
-        WHERE {_vigente('ps.' + C.COL_PS_FIM_VIGENCIA)}
+        WHERE {_vigente('ps.' + C.COL_PS_INICIO_VIGENCIA, 'ps.' + C.COL_PS_FIM_VIGENCIA)}
     """, p)
     # sem substância vigente no SCM: usa a do SIGMINE (uma só)
     con.execute("""

@@ -410,9 +410,14 @@ num PC Windows 11 de 14 GB:
   - Requerimento de Lavra (21.883): Vencido 16.486 (o título é o alvará de pesquisa já vencido),
     Sem título 3.228, Sem vencimento 2.153, Válido 16.
 - **Tabelas:** titulos 294.384; eventos 3.873.749 (1.110.371 de D.O.U.); proc_substancias 362.608;
-  proc_pessoas 635.213 (só relações vigentes); proc_municipios 318.862.
+  proc_pessoas 635.211 (só relações vigentes); proc_municipios 318.862.
+- **Correção 1 (vigência com início):** vigente = `DTInicioVigencia` vazio ou ≤ hoje **e** `DTFimVigencia`
+  vazio ou ≥ hoje. Na base real isso tirou 2 relações ainda não iniciadas (ex.: 846412/2023, 833209/2007
+  ficam com 1 titular); nenhuma substância tem início futuro. Nova execução: 90 s, mesmos selos.
+- **Titular do SIGMINE para processo fora do SCM:** os 41 processos têm `NOME = DADO NÃO CADASTRADO`
+  (38 também com `FASE` sem dado, 3 em DISPONIBILIDADE), então continuam sem titular.
 - **Conferências:** geometrias 258.678 Polygon + 3.988 MultiPolygon, nenhuma inválida, nenhuma vazia;
   `area_ha` (soma dos polígonos) bate com `Processo.QTAreaHA` em 262.623 de 262.625 processos;
-  13 processos com 2 titulares vigentes; 987 com arrendatário; 10.392 sem titular vigente; 10.393 sem UF;
+  11 processos com 2 titulares vigentes (13 antes da correção do início de vigência); 987 com arrendatário; 10.392 sem titular vigente; 10.393 sem UF;
   56 sem fase (FASE `DADO NÃO CADASTRADO` e fase sem descrição no SCM); maior `dou_data` 11/12/2026
   (2 eventos com data futura ignorados); 319 nomes de substância fora dos grupos padrão.

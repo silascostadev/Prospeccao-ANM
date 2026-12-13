@@ -62,12 +62,14 @@ def test_carga_campos_derivados(base):
     assert p1["arrendatario_doc"] == "***456789**"  # CPF mascarado pela ANM, como veio
     assert p1["uf"] == "MG"
     assert p1["municipios"] == "BELO HORIZONTE"
-    assert p1["substancias"] == "AREIA"
+    assert p1["substancias"] == "AREIA"  # GRANITO só começa em 2027
     assert p1["usos"] == "Construção civil"
 
     p2 = _linha(con, "999002/2019")
     assert (p2["fase"], p2["selo"], p2["vencimento_texto"]) == ("Autorização de Pesquisa", "Vencido", "01/10/2023")
     assert p2["dou_data"] == date(2019, 9, 23)  # só pela regra \bPUBL\b
+    # relações que só começam em 2027 ainda não estão em vigor
+    assert (p2["titular"], p2["titular_doc"]) == ("FULANO DE TAL", "***456789**")
     assert p2["arrendatario"] is None and p2["arrendatario_doc"] is None
 
     p3 = _linha(con, "999003/2015")
@@ -102,7 +104,8 @@ def test_processo_sem_scm_vira_sem_titulo(base):
     assert p4["vencimento"] is None and p4["vencimento_texto"] == "—"
     assert p4["fase"] == "Requerimento de Pesquisa"  # do SIGMINE, escrita como no domínio do SCM
     assert p4["substancias"] == "AREIA" and p4["usos"] == "Construção civil"  # do SIGMINE
-    assert p4["titular"] is None
+    assert (p4["titular"], p4["titular_doc"]) == ("SICRANO MINERACAO", "não informado")  # NOME do SIGMINE
+    assert p4["arrendatario"] is None
     assert any("1 processo" in a and "Cadastro Mineiro" in a for a in rel.avisos)
 
 
@@ -192,6 +195,57 @@ def test_falha_nao_deixa_destino_nem_restos(zips_exemplo, tmp_path):
     with pytest.raises(FormatoANMError):
         construir_base(sig, scm, destino, HOJE)
     assert list(destino.parent.iterdir()) == []
+
+
+def test_inicio_vigencia_obrigatorio(zips_exemplo, tmp_path):
+    sig, scm = zips_exemplo(sem_coluna=("ProcessoPessoa.txt", "DTInicioVigencia"))
+    with pytest.raises(FormatoANMError, match="DTInicioVigencia"):
+        construir_base(sig, scm, tmp_path / "anm.duckdb", HOJE)
+
+
+def test_muitos_processos_sem_scm_levanta(zips_exemplo, tmp_path, monkeypatch):
+    from prospec.anm import carga
+    sig, scm = zips_exemplo()  # 1 de 5 sem SCM = 20%
+    monkeypatch.setattr(carga, "MIN_PROCESSOS_REGRA_SEM_SCM", 5)
+    destino = tmp_path / "anm.duckdb"
+    with pytest.raises(FormatoANMError, match="Cadastro Mineiro"):
+        construir_base(sig, scm, destino, HOJE)
+    assert not destino.exists()
+
+
+def test_poucos_sem_scm_abaixo_do_minimo_passa(zips_exemplo, tmp_path):
+    from prospec.anm import carga
+    assert carga.MIN_PROCESSOS_REGRA_SEM_SCM == 100 and carga.MAX_FRACAO_SEM_SCM == 0.05
+    sig, scm = zips_exemplo()
+    assert construir_base(sig, scm, tmp_path / "anm.duckdb", HOJE).n_processos == 5
+
+
+def _sem_titulares_vigentes(texto):
+    linhas = texto.splitlines()
+    saida = [linhas[0]]
+    for l in linhas[1:]:
+        c = l.split(";")
+        if c[2] == "1":
+            c[7] = "2000-01-01"
+        saida.append(";".join(c))
+    return "\n".join(saida) + "\n"
+
+
+@pytest.mark.parametrize("alterar, trecho", [
+    ({"ProcessoPessoa.txt": _sem_titulares_vigentes}, "titular"),
+    ({"TipoRelacao.txt": lambda t: t.replace("Titular\\Requerente", "Titular/Requerente")}, "Titular"),
+    ({"TipoRelacao.txt": lambda t: t.replace("Arrendatário", "Arrendatario")}, "Arrendatário"),
+    ({"Evento.txt": lambda t: t.replace(" PUBL", " PUBLICADO EM:"),
+      "ProcessoEvento.txt": lambda t: "\n".join(
+          [t.splitlines()[0]] + [";".join(l.split(";")[:4] + [""]) for l in t.splitlines()[1:]]) + "\n"},
+     "D.O.U."),
+])
+def test_base_esvaziada_levanta(zips_exemplo, tmp_path, alterar, trecho):
+    sig, scm = zips_exemplo(alterar_scm=alterar)
+    destino = tmp_path / "anm.duckdb"
+    with pytest.raises(FormatoANMError, match=trecho):
+        construir_base(sig, scm, destino, HOJE)
+    assert not destino.exists()
 
 
 def test_destino_existente_e_substituido(zips_exemplo, tmp_path):
