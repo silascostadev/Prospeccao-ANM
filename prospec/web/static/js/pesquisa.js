@@ -294,10 +294,13 @@ function desenharSelectBuscas() {
 }
 
 export async function carregarBuscas() {
+  // falha na leitura: a lista anterior continua (o aviso de grupos usa ela) e o erro fica em estado.erroBuscas
   try {
     estado.buscas = await api.get('/api/buscas');
+    estado.buscasCarregadas = true;
+    estado.erroBuscas = null;
   } catch (e) {
-    estado.buscas = [];
+    estado.erroBuscas = e.message;
     console.warn('buscas salvas:', e.message);
   }
   desenharSelectBuscas();

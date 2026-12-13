@@ -15,6 +15,8 @@ const st = {
   salvos: null,        // {Nome: [nomes]} como estão no app
   substancias: null,   // nomes da base (null sem base)
   semGrupo: null,      // nomes da base fora de qualquer grupo (null sem base)
+  novos: null,         // desses, os que apareceram na base desde a referência (null sem base)
+  dispensando: false,
   alterado: false, salvandoGrupos: false, carregado: false, proximoId: 1,
 };
 
@@ -87,7 +89,9 @@ function opcoesSubstancias() {
   // cada nome mostra em que grupo está (pelo que está salvo), para evitar duplicar sem querer
   const grupoDe = new Map();
   for (const [g, nomes] of Object.entries(st.salvos || {})) for (const n of nomes) if (!grupoDe.has(n)) grupoDe.set(n, g);
-  return (st.substancias || []).map((s) => ({ valor: s, rotulo: s, tipo: grupoDe.has(s) ? `em ${grupoDe.get(s)}` : 'sem grupo' }));
+  const novos = new Set(st.novos || []);
+  return (st.substancias || []).map((s) => ({ valor: s, rotulo: s,
+    tipo: grupoDe.has(s) ? `em ${grupoDe.get(s)}` : novos.has(s) ? 'novo, sem grupo' : 'sem grupo' }));
 }
 
 function novoGrupo(nome, nomes) {
@@ -102,8 +106,14 @@ function novoGrupo(nome, nomes) {
   return g;
 }
 
+function fecharConfirmacao() {
+  $('cfg-grupos-confirma').replaceChildren();
+  $('cfg-grupos-confirma').classList.add('hidden');
+}
+
 function marcarAlterado() {
   st.alterado = true;
+  fecharConfirmacao();  // a confirmação era sobre os grupos de antes desta edição
   desenharBotoesGrupos();
 }
 
@@ -121,16 +131,45 @@ function desenharAvisoSemGrupo() {
     return;
   }
   const sem = st.semGrupo || [];
-  if (!sem.length) {
-    caixa.replaceChildren(el('div', { class: 'note' }, `Todos os ${fmtInt(st.substancias.length)} nomes de substância da base estão em algum grupo.`));
-    return;
+  const novos = st.novos || [];
+  const ehNovo = new Set(novos);
+  const partes = [];
+  if (novos.length) {
+    // aviso da spec 3a: nomes que apareceram na base desde a referência e não estão em nenhum grupo
+    partes.push(el('div', { class: 'aviso alerta', role: 'status' }, el('div', {},
+      el('b', {}, novos.length === 1
+        ? '⚠ Apareceu na base da ANM 1 nome novo de substância que não está em nenhum grupo:'
+        : `⚠ Apareceram na base da ANM ${fmtInt(novos.length)} nomes novos de substância que não estão em nenhum grupo:`),
+      el('div', { class: 'cfg-nomes' }, novos.map((n) => el('span', { class: 'chip-resumo novo' }, n))),
+      el('div', { class: 'note', style: 'margin-top:6px' },
+        'Eles aparecem na Pesquisa pelo nome exato, mas não entram na busca por grupo. Se algum for de um grupo, adicione-o abaixo e salve.'),
+      el('button', { class: 'btn alt mini', style: 'margin-top:6px', disabled: st.dispensando, onclick: () => dispensarNovos(novos) },
+        'Já vi, dispensar este aviso'))));
   }
-  caixa.replaceChildren(el('div', { class: 'aviso alerta', role: 'status' },
-    el('div', {},
-      el('b', {}, `⚠ ${fmtInt(sem.length)} ${sem.length === 1 ? 'nome de substância da base da ANM não está' : 'nomes de substância da base da ANM não estão'} em nenhum grupo.`),
-      ' Eles continuam na Pesquisa pelo nome exato, mas não entram na busca por grupo. Se algum deles for de um grupo, adicione-o abaixo.',
-      el('details', {}, el('summary', {}, 'ver os nomes'),
-        el('div', { class: 'cfg-nomes' }, sem.map((n) => el('span', { class: 'chip-resumo' }, n)))))));
+  if (!sem.length) {
+    partes.push(el('div', { class: 'note' }, `Todos os ${fmtInt(st.substancias.length)} nomes de substância da base estão em algum grupo.`));
+  } else {
+    partes.push(el('details', { class: 'cfg-sem-grupo-todos' },
+      el('summary', {}, `${fmtInt(sem.length)} ${sem.length === 1 ? 'nome da base está' : 'nomes da base estão'} fora de qualquer grupo (ver todos)`),
+      el('div', { class: 'cfg-nomes' }, sem.map((n) => el('span',
+        { class: ehNovo.has(n) ? 'chip-resumo novo' : 'chip-resumo', title: ehNovo.has(n) ? 'nome novo' : null }, n)))));
+  }
+  caixa.replaceChildren(...partes);
+}
+
+async function dispensarNovos(nomes) {
+  st.dispensando = true;
+  desenharAvisoSemGrupo();
+  try {
+    const r = await api.post('/api/substancias/vistas', { nomes });
+    st.novos = r.substancias_novas_sem_grupo;
+    emitir('novos-sem-grupo', st.novos || []);
+  } catch (e) {
+    mostrarAviso('erro', `Não foi possível dispensar o aviso: ${e.message}`, 0, AVISOS_GRUPOS);
+  }
+  st.dispensando = false;
+  desenharAvisoSemGrupo();
+  for (const g of st.grupos || []) g.multi.definirOpcoes(opcoesSubstancias());
 }
 
 function desenharGrupos() {
@@ -161,10 +200,11 @@ function aplicarRespostaGrupos(r) {
   st.salvos = r.grupos || {};
   st.substancias = r.substancias;
   st.semGrupo = r.substancias_sem_grupo;
+  st.novos = r.substancias_novas_sem_grupo ?? null;
+  emitir('novos-sem-grupo', st.novos || []);
   st.grupos = Object.entries(st.salvos).map(([nome, nomes]) => novoGrupo(nome, nomes));
   st.alterado = false;
-  $('cfg-grupos-confirma').replaceChildren();
-  $('cfg-grupos-confirma').classList.add('hidden');
+  fecharConfirmacao();
   desenharAvisoSemGrupo();
   desenharGrupos();
 }
@@ -197,6 +237,10 @@ function gruposSumindoEmUso(grupos) {
   const resultado = [];
   for (const g of Object.keys(st.salvos || {})) {
     if (g in grupos) continue;
+    if (!estado.buscasCarregadas) {  // a lista nunca foi lida: não dá para saber quem usa o grupo
+      resultado.push([g, null]);
+      continue;
+    }
     const usam = estado.buscas.filter((b) => (b.filtros?.substancias || []).includes(`grupo:${g}`)).map((b) => b.nome);
     if (usam.length) resultado.push([g, usam]);
   }
@@ -208,7 +252,9 @@ function confirmarGruposSumindo(sumindo, grupos) {
   const fechar = () => { caixa.replaceChildren(); caixa.classList.add('hidden'); };
   caixa.replaceChildren(
     el('div', {}, el('b', {}, 'Atenção: '),
-      sumindo.map(([g, usam]) => el('div', {}, `O grupo “${g}” deixa de existir, mas é usado ${usam.length === 1 ? 'pela busca salva' : 'pelas buscas salvas'} ${usam.map((n) => `“${n}”`).join(', ')}.`)),
+      sumindo.map(([g, usam]) => el('div', {}, usam
+        ? `O grupo “${g}” deixa de existir, mas é usado ${usam.length === 1 ? 'pela busca salva' : 'pelas buscas salvas'} ${usam.map((n) => `“${n}”`).join(', ')}.`
+        : `O grupo “${g}” deixa de existir, e não foi possível conferir se alguma busca salva o usa (a lista de buscas salvas não pôde ser lida).`)),
       'Nessas buscas o grupo não vai mais encontrar nenhum processo (renomear um grupo também conta). Se for só uma troca de nome, edite as buscas depois.'),
     el('div', { class: 'cfg-confirma-botoes' },
       el('button', { class: 'btn perigo mini', onclick: () => { fechar(); enviarGrupos(grupos); } }, 'Salvar assim mesmo'),

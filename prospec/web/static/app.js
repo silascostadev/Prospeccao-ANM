@@ -88,6 +88,17 @@ async function carregarOpcoes() {
   }
   definirOpcoes(estado.opcoes);
   emitir('opcoes', estado.opcoes);
+  if (estado.opcoes) desenharAvisoNovos(estado.opcoes.substancias_novas_sem_grupo || []);
+}
+
+/** Selo na aba Configurações quando a base trouxe nomes novos de substância sem grupo (spec 3a). */
+function desenharAvisoNovos(novos) {
+  const b = $('aviso-novos');
+  b.textContent = novos.length ? `⚠ ${novos.length}` : '';
+  b.title = novos.length
+    ? `${novos.length === 1 ? 'Um nome novo' : `${novos.length} nomes novos`} de substância na base da ANM sem grupo: ${novos.join(', ')}`
+    : '';
+  b.classList.toggle('hidden', !novos.length);
 }
 
 // ------------------------------------------------------------------ início
@@ -102,6 +113,7 @@ window.addEventListener('hashchange', () => {  // link #aba digitado ou colado n
 const inicial = location.hash.slice(1);
 mostrarAba(ABAS.includes(inicial) ? inicial : 'pesquisa');
 
+ouvir('novos-sem-grupo', desenharAvisoNovos);  // Configurações leu os grupos ou dispensou o aviso
 ouvir('pedir-status', verificarStatus);     // Configurações: depois de salvar o horário ou pedir a atualização
 // grupos novos nas sugestões do filtro; um grupo alterado muda o resultado das pesquisas que o usam
 ouvir('grupos-salvos', async () => { await carregarOpcoes(); emitir('resultado-mudou'); });

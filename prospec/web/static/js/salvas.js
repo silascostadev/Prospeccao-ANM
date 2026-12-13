@@ -158,10 +158,20 @@ function item(b) {
 function desenhar() {
   const h = estado.status?.horario_atualizacao;
   $('salvas-titulo').textContent = `Buscas salvas${h ? ` · atualizadas todo dia às ${h}` : ''}`;
+  // leitura que falhou: mostra o erro e mantém a última lista lida (o "nenhuma busca" só vale após ler com sucesso)
+  $('salvas-erro').replaceChildren(...(estado.erroBuscas ? [el('div', { class: 'aviso erro', role: 'alert' },
+    el('span', {}, estado.buscasCarregadas
+      ? `Não foi possível atualizar a lista de buscas salvas: ${estado.erroBuscas} A lista abaixo é a última lida.`
+      : `Não foi possível ler as buscas salvas: ${estado.erroBuscas}`),
+    el('button', { class: 'link', onclick: () => carregarBuscas() }, 'tentar de novo'))] : []));
   const lista = $('salvas-lista');
   if (!estado.buscas.length) {
-    lista.replaceChildren(el('div', { class: 'vazio' },
-      'Nenhuma busca salva ainda. Monte os filtros na Pesquisa (ou a obra no Mapa) e clique em “Salvar busca”.'));
+    if (estado.buscasCarregadas) {
+      lista.replaceChildren(el('div', { class: 'vazio' },
+        'Nenhuma busca salva ainda. Monte os filtros na Pesquisa (ou a obra no Mapa) e clique em “Salvar busca”.'));
+    } else {
+      lista.replaceChildren(estado.erroBuscas ? '' : el('div', { class: 'note' }, 'Carregando…'));
+    }
     return;
   }
   // ids que sumiram da lista não ficam presos em edição/exclusão

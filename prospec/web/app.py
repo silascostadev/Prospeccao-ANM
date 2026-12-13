@@ -213,6 +213,10 @@ class GruposIn(_Modelo):
         return limpos
 
 
+class VistasIn(_Modelo):
+    nomes: list[str] = Field(max_length=5000)
+
+
 # =============================================================================
 # Mensagens de validação em português
 # =============================================================================
@@ -224,7 +228,7 @@ _ROTULOS = {
     "busca_id": "Busca salva", "pagina": "Página", "por_pagina": "Linhas por página", "ordem": "Ordenação",
     "coluna": "Coluna de ordenação", "desc": "Ordem decrescente", "so_mudancas": "Mostrar só as mudanças",
     "processos": "Processos", "nome": "Nome da busca", "horario_atualizacao": "Horário", "grupos": "Grupos",
-    "p": "Processo", "q": "Endereço", "id": "Busca salva",
+    "p": "Processo", "q": "Endereço", "id": "Busca salva", "nomes": "Nomes de substância",
 }
 
 
@@ -657,6 +661,11 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
         agrupados = {n for nomes in grupos.values() for n in nomes}
         return [n for n in todas if n not in agrupados]
 
+    def _novas_sem_grupo(todas: list[str], grupos: dict) -> list[str]:
+        """Nomes que apareceram na base depois da referência gravada e que não estão em nenhum grupo."""
+        sem = set(_sem_grupo(todas, grupos))
+        return [n for n in estado.store.substancias_novas(todas) if n in sem]
+
     @app.get("/api/opcoes")
     def opcoes():
         grupos = estado.store.carregar_grupos()
@@ -684,6 +693,7 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
             "ufs": ufs,
             "municipios": {uf: sorted(por_uf[uf], key=_texto_ord) for uf in sorted(por_uf)},
             "substancias_sem_grupo": _sem_grupo(subs, grupos),
+            "substancias_novas_sem_grupo": _novas_sem_grupo(subs, grupos),
         }
 
     @app.get("/api/grupos")
@@ -692,7 +702,17 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
         with estado.base_ou_none() as con:
             subs = _substancias(con) if con is not None else None
         return {"grupos": grupos, "substancias": subs,
-                "substancias_sem_grupo": _sem_grupo(subs, grupos) if subs is not None else None}
+                "substancias_sem_grupo": _sem_grupo(subs, grupos) if subs is not None else None,
+                "substancias_novas_sem_grupo": _novas_sem_grupo(subs, grupos) if subs is not None else None}
+
+    @app.post("/api/substancias/vistas")
+    def substancias_vistas(corpo: VistasIn):
+        """Dispensa o aviso de nomes novos: estes nomes passam a contar como já vistos."""
+        estado.store.marcar_substancias_vistas([n.strip() for n in corpo.nomes if n.strip()])
+        with estado.base_ou_none() as con:
+            subs = _substancias(con) if con is not None else None
+        novas = _novas_sem_grupo(subs, estado.store.carregar_grupos()) if subs is not None else None
+        return {"substancias_novas_sem_grupo": novas}
 
     @app.put("/api/grupos")
     def gravar_grupos(corpo: GruposIn):

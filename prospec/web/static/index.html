@@ -16,7 +16,7 @@
     <a class="on" data-aba="pesquisa" href="#pesquisa">Pesquisa</a>
     <a data-aba="mapa" href="#mapa">Mapa / Raio da obra</a>
     <a data-aba="salvas" href="#salvas">Buscas salvas</a>
-    <a data-aba="config" href="#config">⚙ Configurações</a>
+    <a data-aba="config" href="#config">⚙ Configurações<span id="aviso-novos" class="badge hidden"></span></a>
   </nav>
   <span class="upd" id="status-base">Carregando…</span>
 </header>
@@ -141,6 +141,7 @@
     </div>
     <div class="note">Para criar uma busca, monte os filtros na Pesquisa (ou a obra no Mapa) e clique em “Salvar busca”.
       As mudanças comparam as duas fotos mais recentes de cada busca.</div>
+    <div id="salvas-erro"></div>
     <div id="salvas-avisos"></div>
     <div id="salvas-lista" class="salvas-lista"></div>
   </div></div>

@@ -46,7 +46,9 @@ export function resumoFiltros(filtros) {
 export const estado = {
   opcoes: null,              // /api/opcoes (null enquanto não carregou ou sem base)
   status: null,              // /api/status
-  buscas: [],                // /api/buscas (resumo das buscas salvas)
+  buscas: [],                // /api/buscas (resumo das buscas salvas); numa falha fica a última lista lida
+  buscasCarregadas: false,   // a lista já foi lida com sucesso alguma vez
+  erroBuscas: null,          // mensagem da última leitura que falhou (null = a última deu certo)
   filtros: filtrosPadrao(),
   obra: null,                // {lat, lon, raio_km, nome?} ou null (nome = endereço escolhido, só rótulo)
   busca: null,               // {id, nome} da busca salva em exibição, ou null

@@ -233,3 +233,28 @@ def test_ultimas_fotos_com_datas(store):
     fotos = store.ultimas_fotos(i)
     assert [d for d, _ in fotos] == [D, D - timedelta(days=1)]
     assert [l.processo for l in fotos[1][1]] == ["2/2020", "3/2020"]
+
+
+# ---------------------------------------------------------------- nomes de substância já vistos (aviso de nomes novos)
+def test_substancias_novas_primeira_vez_vira_base_silenciosa(store, tmp_path):
+    assert store.substancias_novas(["AREIA", "OURO"]) == []
+    assert store.substancias_novas(["AREIA", "OURO", "TALCO", "ARGILA"]) == ["TALCO", "ARGILA"]
+    # persiste entre instâncias e não muda só por consultar
+    assert Store(tmp_path / "app.sqlite").substancias_novas(["AREIA", "TALCO"]) == ["TALCO"]
+
+
+def test_substancias_novas_base_vazia_nao_grava_base_vazia(store):
+    assert store.substancias_novas([]) == []
+    assert store.substancias_novas(["AREIA"]) == []          # esta é que vira a base
+    assert store.substancias_novas(["AREIA", "OURO"]) == ["OURO"]
+
+
+def test_marcar_substancias_vistas(store):
+    store.substancias_novas(["AREIA"])
+    store.marcar_substancias_vistas(["OURO", "OURO"])
+    assert store.substancias_novas(["AREIA", "OURO", "TALCO"]) == ["TALCO"]
+
+
+def test_marcar_vistas_antes_da_base_nao_esconde_os_outros(store):
+    store.marcar_substancias_vistas(["OURO"])
+    assert store.substancias_novas(["AREIA", "OURO", "TALCO"]) == ["AREIA", "TALCO"]

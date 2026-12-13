@@ -707,3 +707,49 @@ def test_sondagem_da_trava_nao_corre_em_paralelo(client, monkeypatch):
     for t in threads:
         t.join()
     assert maximo[0] == 1
+
+
+# ---------------------------------------------------------------- nomes de substância novos sem grupo
+def _nova_substancia(pasta, nome, processo="999001/2010"):
+    import duckdb
+    con = duckdb.connect(str(pasta / "anm.duckdb"))
+    try:
+        con.execute("INSERT INTO proc_substancias (processo, substancia, uso) VALUES (?, ?, 'Industrial')",
+                    [processo, nome])
+    finally:
+        con.close()
+
+
+def test_substancias_novas_sem_grupo(pasta):
+    with _cliente(pasta) as c:   # primeira leitura: os nomes da base viram a referência, sem aviso
+        assert c.get("/api/opcoes").json()["substancias_novas_sem_grupo"] == []
+        assert c.get("/api/grupos").json()["substancias_novas_sem_grupo"] == []
+    _nova_substancia(pasta, "TALCO")
+    _nova_substancia(pasta, "AREIA LAVADA")        # nome novo, mas já está num grupo: não avisa
+    with _cliente(pasta) as c:
+        assert c.get("/api/opcoes").json()["substancias_novas_sem_grupo"] == ["TALCO"]
+        g = c.get("/api/grupos").json()
+        assert g["substancias_novas_sem_grupo"] == ["TALCO"] and "TALCO" in g["substancias_sem_grupo"]
+        r = c.post("/api/substancias/vistas", json={"nomes": ["TALCO"]})
+        assert r.status_code == 200, r.text
+        assert r.json() == {"substancias_novas_sem_grupo": []}
+        assert c.get("/api/opcoes").json()["substancias_novas_sem_grupo"] == []
+        assert "TALCO" in c.get("/api/grupos").json()["substancias_sem_grupo"]  # a lista completa continua
+
+
+def test_substancias_novas_sem_base_nao_grava_referencia(tmp_path, pasta):
+    vazia = tmp_path / "sem_base"
+    vazia.mkdir()
+    with _cliente(vazia) as c:
+        g = c.get("/api/grupos").json()
+        assert g["substancias_novas_sem_grupo"] is None
+        assert c.post("/api/substancias/vistas", json={"nomes": []}).json() == {"substancias_novas_sem_grupo": None}
+    shutil.copy(pasta / "anm.duckdb", vazia / "anm.duckdb")
+    with _cliente(vazia) as c:  # a base chegou: ela vira a referência (nada é "novo")
+        assert c.get("/api/opcoes").json()["substancias_novas_sem_grupo"] == []
+
+
+@pytest.mark.parametrize("corpo", [{}, {"nomes": "TALCO"}, {"nomes": ["TALCO"], "x": 1}])
+def test_substancias_vistas_invalido(client, corpo):
+    r = client.post("/api/substancias/vistas", json=corpo)
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str)

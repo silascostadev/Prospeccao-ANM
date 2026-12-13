@@ -282,6 +282,41 @@ class Store:
             con.execute("INSERT OR REPLACE INTO preferencias (chave, valor) VALUES ('grupos', ?)",
                         (json.dumps(grupos, ensure_ascii=False),))
 
+    # ------------------------------------------------------------ nomes de substância já vistos
+    @staticmethod
+    def _ler_vistas(con) -> set[str] | None:
+        linha = con.execute("SELECT valor FROM preferencias WHERE chave = 'substancias_vistas'").fetchone()
+        return set(json.loads(linha[0])) if linha else None
+
+    @staticmethod
+    def _gravar_vistas(con, nomes: set[str]) -> None:
+        con.execute("INSERT OR REPLACE INTO preferencias (chave, valor) VALUES ('substancias_vistas', ?)",
+                    (json.dumps(sorted(nomes), ensure_ascii=False),))
+
+    def substancias_novas(self, todas: list[str]) -> list[str]:
+        """Nomes de `todas` (os da base atual) que o app ainda não tinha visto, na ordem de `todas`.
+
+        Na primeira vez com nomes, eles viram a referência e nada é novo. Uma lista vazia (sem base, base
+        vazia) não grava referência. Consultar não marca nada como visto: isso é marcar_substancias_vistas.
+        """
+        if not todas:
+            return []
+        with self._conectar() as con:
+            vistas = self._ler_vistas(con)
+        if vistas is None:
+            with self._conectar(escrita=True) as con:  # relê dentro da trava: outro pedido pode ter gravado
+                vistas = self._ler_vistas(con)
+                if vistas is None:
+                    self._gravar_vistas(con, set(todas))
+                    return []
+        return [n for n in todas if n not in vistas]
+
+    def marcar_substancias_vistas(self, nomes: list[str]) -> None:
+        """O usuário dispensou o aviso destes nomes novos."""
+        with self._conectar(escrita=True) as con:
+            vistas = self._ler_vistas(con) or set()
+            self._gravar_vistas(con, vistas | set(nomes))
+
     def salvar_grupos_e_recomecar(self, grupos: dict) -> list[int]:
         """Numa transação: grava os grupos e, em cada busca cujos filtros usam um grupo alterado, apaga as
         fotos e sobe a versão. Devolve os ids dessas buscas."""
