@@ -273,19 +273,36 @@ def _gravar_scm(pasta: Path, sem_coluna: tuple[str, str] | None, sem_arquivo: st
     return zip_path
 
 
+def _fabricar_zips(pasta: Path, sem_coluna: tuple[str, str] | None = None, sem_arquivo: str | None = None,
+                   alterar_scm: dict | None = None) -> tuple[Path, Path]:
+    pasta.mkdir()
+    sig_coluna = sem_coluna[1] if sem_coluna and sem_coluna[0].startswith("BRASIL.") else None
+    scm_coluna = sem_coluna if sem_coluna and not sem_coluna[0].startswith("BRASIL.") else None
+    sig_arquivo = sem_arquivo if sem_arquivo and sem_arquivo.startswith("BRASIL.") else None
+    scm_arquivo = sem_arquivo if sem_arquivo and not sem_arquivo.startswith("BRASIL.") else None
+    return (_gravar_sigmine(pasta, sig_coluna, sig_arquivo),
+            _gravar_scm(pasta, scm_coluna, scm_arquivo, alterar_scm))
+
+
 @pytest.fixture
 def zips_exemplo(tmp_path):
     contador = itertools.count()
 
     def fabricar(sem_coluna: tuple[str, str] | None = None, sem_arquivo: str | None = None,
                  alterar_scm: dict | None = None) -> tuple[Path, Path]:
-        pasta = tmp_path / f"zips_{next(contador)}"
-        pasta.mkdir()
-        sig_coluna = sem_coluna[1] if sem_coluna and sem_coluna[0].startswith("BRASIL.") else None
-        scm_coluna = sem_coluna if sem_coluna and not sem_coluna[0].startswith("BRASIL.") else None
-        sig_arquivo = sem_arquivo if sem_arquivo and sem_arquivo.startswith("BRASIL.") else None
-        scm_arquivo = sem_arquivo if sem_arquivo and not sem_arquivo.startswith("BRASIL.") else None
-        return (_gravar_sigmine(pasta, sig_coluna, sig_arquivo),
-                _gravar_scm(pasta, scm_coluna, scm_arquivo, alterar_scm))
+        return _fabricar_zips(tmp_path / f"zips_{next(contador)}", sem_coluna, sem_arquivo, alterar_scm)
 
     return fabricar
+
+
+@pytest.fixture(scope="session")
+def base_exemplo(tmp_path_factory) -> Path:
+    """Caminho de um anm.duckdb montado uma vez (por sessão) a partir dos zips de exemplo, com
+    hoje = HOJE_EXEMPLO. Só leitura: abra com `duckdb.connect(str(caminho), read_only=True)`."""
+    from prospec.anm.carga import construir_base
+
+    pasta = tmp_path_factory.mktemp("base_exemplo")
+    sig, scm = _fabricar_zips(pasta / "zips")
+    destino = pasta / "anm.duckdb"
+    construir_base(sig, scm, destino, HOJE_EXEMPLO)
+    return destino
