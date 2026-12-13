@@ -30,6 +30,21 @@ def test_situacoes_classificadas_sem_sobreposicao():
     assert len(colunas.SITUACOES_EM_VIGOR | colunas.SITUACOES_FORA_VIGOR) == 13
 
 
+def test_decodificar_scm_cp1252_com_bytes_indefinidos():
+    # 0xE3 = ã, 0x96 = travessão no cp1252; 0x81 e 0x90 não existem no cp1252
+    bruto = b"Concess\xe3o \x96 X\x81Y\x90Z"
+    assert colunas.decodificar_scm(bruto) == "Concessão – X\x81Y\x90Z"
+
+
+def test_decodificar_scm_texto_comum():
+    assert colunas.decodificar_scm(b"1;Titular\\Requerente\r\n") == "1;Titular\\Requerente\r\n"
+
+
+def test_formato_csv_sem_aspas():
+    assert colunas.SCM_ASPAS == ""
+    assert colunas.SCM_ESCAPE == ""
+
+
 def test_regra_dou():
     assert colunas.DOU_REGRA.search("AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL")
     assert colunas.DOU_REGRA.search("REQ LICEN/EXIGÊNCIA PUBL - PRAZO 30 DIAS")

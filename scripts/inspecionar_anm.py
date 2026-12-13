@@ -23,6 +23,10 @@ import zipfile
 
 import duckdb
 
+# com "python -I" a raiz do projeto não está no sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from prospec.anm.colunas import decodificar_scm  # noqa: E402
+
 HOJE = "2026-12-13"
 
 
@@ -58,17 +62,6 @@ def extrair(zip_path: str, destino: str) -> None:
         z.extractall(destino)
 
 
-def _cp1252_fallback(err: UnicodeDecodeError):
-    # bytes 0x81, 0x8D, 0x8F, 0x90, 0x9D não existem no cp1252: mantém como latin-1
-    b = err.object[err.start:err.end]
-    return "".join(chr(x) for x in b), err.end
-
-
-import codecs  # noqa: E402
-
-codecs.register_error("cp1252_latin1", _cp1252_fallback)
-
-
 def transcodificar(origem: str, destino: str) -> None:
     if os.path.isdir(destino):
         return
@@ -83,7 +76,7 @@ def transcodificar(origem: str, destino: str) -> None:
                 bloco = fi.read(16 * 1024 * 1024)
                 if not bloco:
                     break
-                fo.write(bloco.decode("cp1252", errors="cp1252_latin1"))
+                fo.write(decodificar_scm(bloco))
 
 
 class Base:

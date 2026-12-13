@@ -75,11 +75,14 @@ Pesquisa 2.211, Requerimento de Lavra Garimpeira 2.033, Apto para Disponibilidad
 - **Codificação: Windows-1252 (cp1252), sem BOM.** Exemplo: `Concessão` = bytes `43 6F 6E 63 65 73 73 E3 6F`.
   Há bytes 0x80–0x9F: `0x96` (travessão) em `Evento.txt`; `0x93`, `0x94`, `0x96` em `ProcessoEvento.txt`;
   e em `Pessoa.txt` também `0x81` e `0x90`, que **não existem no cp1252**. Decodificar com cp1252 e um
-  tratador de erro que mantenha esses bytes como latin-1 (é o que `scripts/inspecionar_anm.py` faz).
+  tratador de erro que mantenha esses bytes como latin-1: **usar `colunas.decodificar_scm(bytes)`**
+  (`bytes.decode("cp1252")` sozinho levanta `UnicodeDecodeError` em `Pessoa.txt`). Pode ser aplicada a
+  blocos do arquivo (1 byte por caractere). `scripts/inspecionar_anm.py` usa essa função.
   O `read_csv(..., encoding='latin-1')` do DuckDB 2.0.1 **recusa** esses arquivos
   ("File is not latin-1 encoded"); transcodificar para UTF-8 em Python antes de carregar.
 - **Delimitador:** `;`. **Sem aspas**: nenhum campo vem entre aspas; `"` aparece literal em 2 linhas de
-  `Municipio.txt` (ex.: `Área Operacional "Lagoa Mirim"`). Ler com `quote=''` e `escape=''`.
+  `Municipio.txt` (ex.: `Área Operacional "Lagoa Mirim"`). Ler com `quote=''` e `escape=''`
+  (`colunas.SCM_ASPAS = ""`, `colunas.SCM_ESCAPE = ""`).
   Todas as linhas de todos os arquivos têm o mesmo número de `;` do cabeçalho (verificado linha a linha).
 - **Fim de linha:** CRLF (`\r\n`) em todas as linhas. Cabeçalho na primeira linha.
 - **Vazio = nulo** (`;;`). Não há marcador como `NULL`.
@@ -141,47 +144,76 @@ Pesquisa 2.211, Requerimento de Lavra Garimpeira 2.033, Apto para Disponibilidad
 `Processo.BTAtivo`: `S` 261.875, `N` 712.603, vazio 1. Há 2.101 processos `S` que não estão no SIGMINE
 (e 2.851 do SIGMINE com `N`). O universo do app é o SIGMINE (`BRASIL.zip`, só ativos).
 
-### 2.4 Linhas de exemplo (pessoas inventadas)
+### 2.4 Linhas de exemplo (SINTÉTICAS)
+
+Processos (`999.0xx/20xx`), pessoas (`990000xx`), números de título e textos livres abaixo são
+**inventados**; o formato (colunas, separador, datas, vazios) é o real. Os IDs de domínio
+(`IDEvento`, `IDDocumentoLegal`, `IDSituacaoDocumentoLegal`, `IDTipoRelacao`, `IDSubstancia`...) são os
+reais, porque a carga depende deles.
 
 ```
 Processo.txt
 DSProcesso;NRProcesso;NRAnoProcesso;BTAtivo;NRNUP;IDTipoRequerimento;IDFaseProcesso;IDUnidadeAdministrativaRegional;IDUnidadeProtocolizadora;DTProtocolo;DTPrioridade;QTAreaHA
-812.827/1976;812827;1976;N;27201.812827/1976-86;1;98;1;27201;1976-11-23 00:00:00;1976-11-23 00:00:00;1749,74
+999.001/2010;999001;2010;S;27203.999001/2010-00;5;7;3;27203;2010-05-10 00:00:00;2010-05-10 00:00:00;48,90
+999.002/2019;999002;2019;S;27203.999002/2019-00;1;2;3;27203;2019-02-01 00:00:00;2019-02-01 00:00:00;1000,00
 
 ProcessoTitulo.txt
 DSProcesso;NRTitulo;IDDocumentoLegal;IDTipoDocumentoLegal;IDSituacaoDocumentoLegal;DTPublicacao;DTVencimento
-000.002/1959;48225;201;1;99;1960-06-02;
-820.669/2010;3183;914;3;3;2023-05-05;2029-10-14
-820.669/2010;3183;701;3;1;2011-12-13;2012-01-29
-820.669/2010;3183;701;3;3;2012-04-26;2020-02-10
-  (os atos sucessivos do mesmo título repetem NRTitulo; o arquivo NÃO vem ordenado por data)
+999.001/2010;99001;914;3;3;2023-05-05;2029-10-14
+999.001/2010;99001;701;3;1;2011-12-13;2012-01-29
+999.001/2010;99001;701;3;3;2012-04-26;2020-02-10
+999.002/2019;99002;322;1;1;2020-09-23;2022-09-23
+999.002/2019;99002;2481;1;11;2021-10-01;2023-10-01
+  (atos sucessivos do mesmo título repetem NRTitulo; o arquivo NÃO vem ordenado por data.
+   701/914 = LCMN LICENCIAMENTO, 322 = APU2 ALVARÁ 02 ANOS, 2481 = VENCIMENTO ALTERADO COVID;
+   tipo 3 = Registro de Licença, 1 = Alvará de Pesquisa; situação 1 Outorgado, 3 Prorrogado,
+   11 Prorrogado - Covid 19. Concessão de lavra: IDDocumentoLegal 401, tipo 4, DTVencimento vazio.)
 
 ProcessoEvento.txt
 DSProcesso;IDEvento;DTEvento;OBEvento;DSPublicacaoDOU
-844.011/2016;700;2016-03-08;;
-832.471/2015;136;2016-03-08;Juntada 48403-003413/2016 - 13 do processo 832.471/2015 - SOLICITA AGILIZAÇÃO;
-866.691/2006;1740;2016-03-08;Relação Relação SEÇÃO 1 - DESPACHOS - 38/2016 - Superintendência / MT - Despachos do Superintendente;Determina cumprimento de exigência- RAL RETIFICADOR/Prazo 30 dias 866.691/2006-<NOME>-OF. N°166/2015-Sup
+999.002/2019;700;2016-03-08;;
+999.002/2019;136;2016-03-08;Juntada 99999-000001/2016 - 13 do processo 999.002/2019 - SOLICITA AGILIZAÇÃO;
+999.001/2010;1740;2016-03-08;Relação Relação SEÇÃO 1 - DESPACHOS - 38/2016 - Superintendência / MT - Despachos do Superintendente;Determina cumprimento de exigência- RAL RETIFICADOR/Prazo 30 dias 999.001/2010-MINERADORA EXEMPLO LTDA-OF. N°1/2016-Sup
+999.002/2019;323;2019-09-23;;
 
 ProcessoPessoa.txt
 DSProcesso;IDPessoa;IDTipoRelacao;IDTipoResponsabilidadeTecnica;IDTipoRepresentacaoLegal;DTPrazoArrendamento;DTInicioVigencia;DTFimVigencia
-850.725/2020;9021910;1;0;;;2020-07-09;
+999.001/2010;99000001;1;0;;;2010-05-10;
+999.001/2010;99000002;2;0;;2030-12-31;2021-01-15;
+999.001/2010;99000003;9;0;;;2010-05-10;
+999.002/2019;99000002;1;0;;;2019-02-01;
 
-Pessoa.txt  (INVENTADO)
+Pessoa.txt
 IDPessoa;NRCPFCNPJ;TPPessoa;NMPessoa
-9000001;12345678000199;J;MINERADORA EXEMPLO LTDA
-9000002;***456789**;F;FULANO DE TAL
+99000001;12345678000199;J;MINERADORA EXEMPLO LTDA
+99000002;***456789**;F;FULANO DE TAL
+99000003;***987654**;F;BELTRANO GEOLOGO
 
 ProcessoSubstancia.txt
 DSProcesso;IDSubstancia;IDTipoUsoSubstancia;IDMotivoEncerramentoSubstancia;DTInicioVigencia;DTFimVigencia
-003.019/1936;601002;99;;1936-07-22;
+999.001/2010;200200;1;;2010-05-10;
+999.002/2019;706100;9;;2019-02-01;
 
-Evento.txt / SituacaoDocumentoLegal.txt / TipoRelacao.txt
+ProcessoMunicipio.txt
+DSProcesso;IDMunicipio
+999.001/2010;3106200
+
+Evento.txt / SituacaoDocumentoLegal.txt / TipoRelacao.txt / Substancia.txt (linhas reais de domínio)
 IDEvento;DSEvento
+136;REQ PESQ/DOCUMENTO DIVERSO PROTOC
 323;AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL
+700;REQ LICEN/REQUERIMENTO LICENCIAMENTO PROTOC
+1740;PLG/RAL RETIFICADOR EXIGÊNCIA DE APRESENTAÇÃO PUBL
 IDSituacaoDocumentoLegal;DSSituacaoDocumentoLegal
 1;Outorgado
 IDTipoRelacao;DSTipoRelacao
 1;Titular\Requerente
+2;Arrendatário
+IDSubstancia;NMSubstancia
+200200;AREIA
+706100;GRANITO
+IDMunicipio;NMMunicipio;SGUF
+3106200;BELO HORIZONTE;MG
 ```
 
 ---
@@ -209,7 +241,7 @@ IDTipoRelacao;DSTipoRelacao
   Ex.: `AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL`, `REQ LICEN/EXIGÊNCIA PUBL - PRAZO 30 DIAS`.
   Não casam (de propósito) os eventos `... APÓS A PUBLICAÇÃO:`, `... PUBLICADO EM:` (10 eventos), que
   não são publicações.
-- **Regra proposta (`DOU_REGRA`):** um evento é publicação no D.O.U. quando
+- **Regra (`DOU_REGRA`), confirmada pelo usuário em 13/12/2026:** um evento é publicação no D.O.U. quando
   `DSPublicacaoDOU` não está vazio **ou** `Evento.DSEvento` casa com a regex `\bPUBL\b`.
   A data da publicação é `ProcessoEvento.DTEvento` (no SIGMINE: `... PUBL EM 31/07/2025`).
 
@@ -240,7 +272,9 @@ Uma prorrogação, renovação ou prorrogação Covid é uma nova linha com o ve
 `Prorrogado - Covid 19`, vence 2023-10-01). Atos negativos (caducidade, nulidade) também são linhas novas
 (`CADU CONCESSÃO CADUCADA/DECAÍDA/REVOGADA`, `ANUL ALVARÁ DE PESQUISA DECLARADO NULO`).
 
-| ID | Situação (texto exato) | Títulos | de proc. ativos | com venc. | venc. ≥ hoje | Proposta |
+Classificação **confirmada pelo usuário em 13/12/2026**:
+
+| ID | Situação (texto exato) | Títulos | de proc. ativos | com venc. | venc. ≥ hoje | Classificação |
 |---|---|---|---|---|---|---|
 | 1 | `Outorgado` | 388.489 | 188.850 | 373.943 | 32.266 | em vigor |
 | 99 | `Concedido (anterior à carga)` | 172.246 | 18.035 | 24.150 | 45 | em vigor |
@@ -326,8 +360,9 @@ Contagem: processos ativos com a substância vigente (SCM) / processos no SIGMIN
   DIORITO 117 / 106; GRANODIORITO 109 / 57; GRANITO P/ BRITA 70 / 64; BASALTO P/ BRITA 53 / 46;
   DIABÁSIO P/ BRITA 27 / 23; ANFIBOLITO 16 / 13; ANDESITO 15 / 10; TONALITO 17 / 11; MONZONITO 13 / 10;
   GNAISSE P/ BRITA 13 / 11; BRITA DE GRANITO 6 / 5; CALCÁRIO P/ BRITA 3 / 1; MIGMATITO P/ BRITA 3 / 3;
-  DIORITO P/ BRITA 1 / 1. Candidatos a decidir com o usuário (também têm outros usos): QUARTZITO
-  10.211+199 / 6.999; CALCÁRIO 12.724 / 6.745; SIENITO 501 / 406; GRANITO GNÁISSICO 2 / 2.
+  DIORITO P/ BRITA 1 / 1. **Incluídos por decisão do usuário (13/12/2026)**, apesar de terem outros
+  usos: QUARTZITO 10.211+199 / 6.999; CALCÁRIO 12.724 / 6.745; SIENITO 501 / 406.
+  Não decidido: GRANITO GNÁISSICO 2 / 2.
 - **Cascalho/Saibro:** CASCALHO 19.496 / 8.908; SAIBRO 11.127 / 8.473; LATERITA 396 / 107; SEIXOS 96 / 46;
   SEIXOS ROLADOS 42 / 31; PEDREGULHO 6 / 1; CASCALHO SILICOSO 1 / 1. Fora do grupo (minério):
   CASCALHO DIAMANTÍFERO, CASCALHO AURÍFERO, CASCALHO ESTANÍFERO, LATERITA NIQUELÍFERA/FERRUGINOSA/ALUMINOSA.
@@ -341,7 +376,9 @@ Contagem: processos ativos com a substância vigente (SCM) / processos no SIGMIN
    `CADU CONCESSÃO CADUCADA/DECAÍDA/REVOGADA` (`Caduco/decaído/revogado`). Só contando títulos em vigor, o
    selo usaria a concessão. Em 13/12/2026: 201 processos ativos têm como título mais recente um ato fora de
    vigor; em 1 deles há título em vigor anterior com vencimento ≥ hoje (daria `Válido` indevido).
-2. **Títulos em vigor sem vencimento que não são lavra.** Simulação com a classificação proposta (título
+   **Regra confirmada pelo usuário (13/12/2026), a implementar na Tarefa 2:** se o ato mais recente do
+   processo (por `DTPublicacao`) está fora de vigor, o processo não tem título em vigor.
+2. **Títulos em vigor sem vencimento que não são lavra.** Simulação com a classificação confirmada (título
    em vigor mais recente por `DTPublicacao`, processos ativos): Alvará de Pesquisa `Concedido (anterior à
    carga)` sem vencimento → `Sem vencimento` em 2.802 processos; `***`/`Renovado` sem vencimento em 443.
    Portarias de Lavra sem vencimento (10.946 + 3.373 + 1.143) são o caso esperado de `Sem vencimento`.

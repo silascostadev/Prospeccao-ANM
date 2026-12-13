@@ -10,7 +10,24 @@ obtidas pela ligação ID -> descrição. Os IDs equivalentes estão no document
 """
 from __future__ import annotations
 
+import codecs
 import re
+
+
+def _cp1252_ou_latin1(err: UnicodeDecodeError):
+    # bytes 0x81, 0x8D, 0x8F, 0x90, 0x9D não existem no cp1252: mantém o byte como latin-1
+    return "".join(chr(b) for b in err.object[err.start:err.end]), err.end
+
+
+codecs.register_error("anm_cp1252_latin1", _cp1252_ou_latin1)
+
+
+def decodificar_scm(dados: bytes) -> str:
+    """Decodifica bytes dos .txt do SCM (cp1252; bytes indefinidos viram latin-1). Nunca falha.
+
+    Como a codificação é de 1 byte por caractere, pode ser aplicada a blocos do arquivo.
+    """
+    return dados.decode(SCM_ENCODING, errors=SCM_ERRO_DECODIFICACAO)
 
 # =============================================================================
 # Fontes
@@ -50,12 +67,14 @@ SIG_VALOR_NAO_CADASTRADO = "DADO NÃO CADASTRADO"  # aparece em FASE, SUBS, USO 
 # SCM - formato dos .txt (todos na raiz do zip)
 # =============================================================================
 # Windows-1252 sem BOM. Há bytes 0x81/0x90 (indefinidos no cp1252) em Pessoa.txt:
-# decodificar com SCM_ENCODING e um tratador de erro que mantenha o byte como latin-1.
+# "cp1252" sozinho levanta UnicodeDecodeError -> usar SEMPRE decodificar_scm().
 # O read_csv(encoding='latin-1') do DuckDB 2.0.1 RECUSA esses arquivos (bytes 0x80-0x9F):
-# transcodificar para UTF-8 em Python antes de carregar.
+# transcodificar para UTF-8 em Python (decodificar_scm) antes de carregar.
 SCM_ENCODING = "cp1252"
+SCM_ERRO_DECODIFICACAO = "anm_cp1252_latin1"  # tratador registrado abaixo
 SCM_DELIMITADOR = ";"
-SCM_ASPAS = None  # não há aspas; '"' aparece literal em Municipio.txt -> ler com quote=''
+SCM_ASPAS = ""  # não há aspas; '"' aparece literal em Municipio.txt -> read_csv(quote='')
+SCM_ESCAPE = ""  # read_csv(escape='')
 SCM_FIM_DE_LINHA = "\r\n"
 SCM_CABECALHO = True
 SCM_FORMATO_DATA = "%Y-%m-%d"  # DT* (exceto as duas abaixo); vazio = sem data
@@ -181,11 +200,13 @@ SCM_COLUNAS_OBRIGATORIAS: dict[str, tuple[str, ...]] = {
 }
 
 # =============================================================================
-# Regras de domínio (PROPOSTAS - aguardam confirmação do usuário, Tarefa 1 passo 4)
+# Regras de domínio (CONFIRMADAS pelo usuário em 13/12/2026, Tarefa 1 passo 4)
 # =============================================================================
 # Situação do título (SituacaoDocumentoLegal.DSSituacaoDocumentoLegal).
 # Cada linha de ProcessoTitulo é um ATO; a situação diz que ato é. Atos positivos
 # trazem o vencimento vigente. Na dúvida, fora de vigor.
+# Também confirmado (implementar na Tarefa 2): se o ato mais recente do processo
+# (por DTPublicacao) está fora de vigor, o processo não tem título em vigor.
 SITUACOES_EM_VIGOR: frozenset[str] = frozenset({
     "Outorgado",  # id 1
     "Renovado",  # id 2
