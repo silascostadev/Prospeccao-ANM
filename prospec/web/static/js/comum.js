@@ -68,11 +68,12 @@ export function fmtProcesso(p) {
   return m ? `${m[1]}.${m[2]}/${m[3]}` : String(p || '');
 }
 
-/** "48,9", "48.9", "1.234,5" -> número; "" -> null; inválido -> NaN. */
+/** "48,9", "48.9", "1.234,5", "1.000" (mil) -> número; "" -> null; inválido -> NaN. */
 export function lerNumero(texto) {
   let t = String(texto || '').trim().replace(/\s/g, '');
   if (!t) return null;
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');  // pontos de milhar (pt-BR)
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 }
 

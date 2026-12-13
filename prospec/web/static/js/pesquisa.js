@@ -137,8 +137,21 @@ function desenharContador() {
   $('b-kmz').disabled = !r || ocupado;
 }
 
-function cabecalho(colunas, linhasSelecionaveis) {
-  const marcadas = linhasSelecionaveis.filter((p) => st.todos || st.sel.has(p)).length;
+/**
+ * A linha aparece marcada? No modo "todos" a exportação leva só o resultado atual (processos: null),
+ * então quem saiu do resultado (no_resultado false, em "só as mudanças") não aparece marcado.
+ */
+function estaMarcada(l) {
+  if (l.na_base === false) return false;
+  if (st.todos) return l.no_resultado !== false;
+  return st.sel.has(l.processo);
+}
+
+function cabecalho(colunas, linhas) {
+  // linhas que a caixa do cabeçalho considera (no modo "todos", sem as que saíram do resultado)
+  const consideradas = linhas.filter((l) => l.na_base !== false && !(st.todos && l.no_resultado === false));
+  const linhasSelecionaveis = consideradas.map((l) => l.processo);
+  const marcadas = consideradas.filter(estaMarcada).length;
   const caixa = el('input', {
     type: 'checkbox', title: 'Marcar as linhas desta página', 'aria-label': 'Marcar as linhas desta página',
     checked: linhasSelecionaveis.length > 0 && marcadas === linhasSelecionaveis.length,
@@ -174,11 +187,10 @@ function desenharTabela() {
     return;
   }
   const colunas = COLUNAS.filter((c) => !c.soComObra || r.com_distancia);
-  const selecionaveis = r.linhas.filter((l) => l.na_base !== false).map((l) => l.processo);
-  tabela.tHead.replaceChildren(cabecalho(colunas, selecionaveis));
+  tabela.tHead.replaceChildren(cabecalho(colunas, r.linhas));
   tabela.tBodies[0].replaceChildren(...r.linhas.map((l) => {
     const pode = l.na_base !== false;
-    const marcada = pode && (st.todos || st.sel.has(l.processo));
+    const marcada = estaMarcada(l);
     const classes = [(l.mudancas || []).length ? 'hl' : '', l.no_resultado === false ? 'fora' : '', marcada ? 'sel' : ''].join(' ').trim();
     return el('tr', { class: classes || null, title: l.no_resultado === false ? 'Saiu do resultado desta busca (situação atual)' : null },
       el('td', {}, el('input', {
@@ -392,6 +404,9 @@ export function iniciarPesquisa() {
     st.pagina = 1;
     st.soMudancas = false;
     st.resp = null;
+    st.erro = null;
+    st.carregando = true;
+    desenhar();  // tira a tabela antiga já: nada dela pode ser marcado/exportado sob os critérios novos
     desenharSelectBuscas();
     desenharObra();
     pesquisar();
