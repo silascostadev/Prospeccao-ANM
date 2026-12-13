@@ -18,7 +18,6 @@ GRUPOS_PADRAO: dict[str, list[str]] = {
         "AREIA IN NATURA",
         "AREIA FLUVIAL",
         "AREIA P/ FILTROS",
-        "AREIA MONAZÍTICA",
         "AREIA P/ JATEAMENTO",
         "AREIA P/ PERFURAÇÃO",
         "AREIA DE BARRANCO",

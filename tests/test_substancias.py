@@ -38,6 +38,10 @@ def test_areia_contem_todos_os_nomes_areia():
     assert {"AREIA", "AREIA QUARTZOSA", "AREIA P/ VIDRO", "AREIA FINA"} <= areia
 
 
+def test_areia_monazitica_fica_fora_do_grupo():
+    assert "AREIA MONAZÍTICA" not in GRUPOS_PADRAO["Areia"]
+
+
 def test_cascalho_saibro_exclui_minerios():
     cascalho = set(GRUPOS_PADRAO["Cascalho/Saibro"])
     assert {"CASCALHO", "SAIBRO", "LATERITA", "SEIXOS"} <= cascalho
