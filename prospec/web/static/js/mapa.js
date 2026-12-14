@@ -84,10 +84,17 @@ function criarMapa() {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Colaboradores do OpenStreetMap</a>',
   });
-  const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19, maxNativeZoom: 18,
-    attribution: 'Imagens &copy; Esri — Fonte: Esri, Maxar, Earthstar Geographics e a comunidade de usuários de SIG',
-  });
+  const esri = (servico, opcoes) => L.tileLayer(
+    `https://server.arcgisonline.com/ArcGIS/rest/services/${servico}/MapServer/tile/{z}/{y}/{x}`,
+    { maxZoom: 19, maxNativeZoom: 18, ...opcoes });
+  // Satélite = imagem + camadas transparentes por cima (estradas; divisas e nomes de lugares).
+  const satelite = L.layerGroup([
+    esri('World_Imagery', {
+      attribution: 'Imagens &copy; Esri — Fonte: Esri, Maxar, Earthstar Geographics e a comunidade de usuários de SIG',
+    }),
+    esri('Reference/World_Transportation'),
+    esri('Reference/World_Boundaries_and_Places'),
+  ]);
   osm.addTo(mapa);
   L.control.layers({ 'Mapa': osm, 'Satélite': satelite }, null, { collapsed: false }).addTo(mapa);
   L.control.scale({ imperial: false }).addTo(mapa);

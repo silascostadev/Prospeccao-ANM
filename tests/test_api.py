@@ -703,6 +703,11 @@ def test_static_sem_cache_velho(client):
     assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
 
 
+def test_mapa_de_fundo_recebe_o_referer_so_com_a_origem(client):
+    # O OpenStreetMap responde 403 a pedidos sem Referer; a origem basta (nunca o caminho nem a busca).
+    assert client.get("/").headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+
 def test_host_estranho_recusado(pasta):
     app = create_app(Config(data_dir=pasta), atualizar_ao_iniciar=False, relogio=lambda: AGORA)
     with TestClient(app, base_url="http://exemplo.com") as c:

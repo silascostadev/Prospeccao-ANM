@@ -634,7 +634,8 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
             resp = JSONResponse({"detail": MSG_ERRO_INTERNO}, status_code=500)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
-        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        # o OpenStreetMap exige o Referer nos mapas de fundo (403 sem ele); para fora vai só a origem
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         if request.url.path.startswith("/static/"):
             resp.headers.setdefault("Cache-Control", "no-cache")  # revalida os módulos JS após atualizar o app
         return resp
