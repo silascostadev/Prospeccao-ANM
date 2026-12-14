@@ -81,9 +81,12 @@ def test_baixar_prazo_total(tmp_path, monkeypatch):
     t = [0.0]
     monkeypatch.setattr(D.time, "monotonic", lambda: t[0])
 
+    consumidos = []
+
     class Lento(httpx.SyncByteStream):
         def __iter__(self):
-            for _ in range(10):
+            for i in range(10):
+                consumidos.append(i)
                 t[0] += 100.0
                 yield b"x" * 10
 
@@ -93,6 +96,7 @@ def test_baixar_prazo_total(tmp_path, monkeypatch):
     with pytest.raises(DownloadError, match="minutos"):
         baixar(URL, tmp_path / "BRASIL.zip", prazo=300.0, transport=httpx.MockTransport(handler))
 
+    assert len(consumidos) == 4  # abortou no 1º bloco além do prazo, sem esperar o resto
     assert not list(tmp_path.iterdir())
 
 

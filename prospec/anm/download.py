@@ -67,8 +67,9 @@ def _baixar_parte(url: str, parte: Path, timeout: float, prazo: float, transport
                 raise DownloadError(f"{parte.stem}: o servidor respondeu HTTP {r.status_code} para {url}")
             esperado = r.headers.get("Content-Length")
             recebido = 0
-            with open(parte, "wb") as f:
-                for bloco in r.iter_raw(_BLOCO):
+            with open(parte, "wb", buffering=_BLOCO) as f:  # junta os pedaços antes de ir ao disco
+                # sem tamanho de bloco: senão o httpx segura os dados até completá-lo e o prazo não é conferido
+                for bloco in r.iter_raw():
                     f.write(bloco)
                     recebido += len(bloco)
                     if time.monotonic() > limite:
