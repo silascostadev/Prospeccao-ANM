@@ -7,6 +7,7 @@ Qualquer falha levanta DownloadError e não deixa nada para trás.
 from __future__ import annotations
 
 import os
+import time
 import zipfile
 from pathlib import Path
 
@@ -22,9 +23,10 @@ class DownloadError(Exception):
     """O arquivo não pôde ser baixado por inteiro e íntegro."""
 
 
-def baixar(url: str, destino: Path, timeout: float = 600, *,
+def baixar(url: str, destino: Path, timeout: float = 600, *, prazo: float = 3600,
            transport: httpx.BaseTransport | None = None) -> Path:
-    """Baixa `url` para `destino`. `timeout`: segundos sem resposta/sem dados até desistir.
+    """Baixa `url` para `destino`. `timeout`: segundos sem resposta/sem dados até desistir;
+    `prazo`: segundos para o download inteiro (um servidor lento demais também é falha).
 
     `transport` é só para testes.
     """
@@ -32,7 +34,7 @@ def baixar(url: str, destino: Path, timeout: float = 600, *,
     destino.parent.mkdir(parents=True, exist_ok=True)
     parte = destino.with_name(destino.name + ".part")
     try:
-        _baixar_parte(url, parte, timeout, transport)
+        _baixar_parte(url, parte, timeout, prazo, transport)
         if destino.suffix.lower() == ".zip":
             _conferir_zip(parte, destino.name)
         os.replace(parte, destino)
@@ -54,7 +56,8 @@ def baixar(url: str, destino: Path, timeout: float = 600, *,
     return destino
 
 
-def _baixar_parte(url: str, parte: Path, timeout: float, transport) -> None:
+def _baixar_parte(url: str, parte: Path, timeout: float, prazo: float, transport) -> None:
+    limite = time.monotonic() + prazo
     # identity: Content-Length passa a ser o tamanho exato dos bytes gravados
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
     with httpx.Client(transport=transport, headers=headers, follow_redirects=True,
@@ -68,6 +71,9 @@ def _baixar_parte(url: str, parte: Path, timeout: float, transport) -> None:
                 for bloco in r.iter_raw(_BLOCO):
                     f.write(bloco)
                     recebido += len(bloco)
+                    if time.monotonic() > limite:
+                        raise DownloadError(f"{parte.stem}: o download passou do limite de {prazo / 60:.0f} "
+                                            f"minutos ({recebido} bytes recebidos); a ANM está lenta demais agora")
     if esperado is not None and esperado.isdigit() and recebido != int(esperado):
         raise DownloadError(f"{parte.stem}: download incompleto ({recebido} de {esperado} bytes)")
 

@@ -39,7 +39,7 @@ def baixar_de(sig: Path, scm: Path):
     """baixar_fn falso: "baixa" os zips de exemplo copiando-os para o destino."""
     origem = {"BRASIL.zip": sig, "microdados-scm.zip": scm}
 
-    def baixar_fn(url, destino, timeout=600):
+    def baixar_fn(url, destino, timeout=600, **kw):
         destino = Path(destino)
         assert url.endswith(destino.name)
         assert destino.parent.name == "staging"
@@ -64,7 +64,7 @@ def _assert_base_antiga_intacta(cfg, base_antiga, rel):
 
 
 def test_falha_no_download_mantem_base_antiga(cfg, base_antiga):
-    def baixar_fn(url, destino, timeout=600):
+    def baixar_fn(url, destino, timeout=600, **kw):
         raise DownloadError("conexão recusada")
 
     rel = atualizar(cfg, HOJE, baixar_fn=baixar_fn)
@@ -84,7 +84,7 @@ def test_formato_invalido_mantem_base_antiga(cfg, base_antiga, zips_exemplo):
 
 
 def test_erro_inesperado_vira_status_erro(cfg, base_antiga):
-    def baixar_fn(url, destino, timeout=600):
+    def baixar_fn(url, destino, timeout=600, **kw):
         raise RuntimeError("algo estranho")
 
     rel = atualizar(cfg, HOJE, baixar_fn=baixar_fn)
@@ -101,7 +101,7 @@ def test_sucesso_troca_base(cfg, base_antiga, zips_exemplo):
     def pos_carga(c, hoje):
         chamadas.append((c, hoje))
 
-    def baixar_fn(url, destino, timeout=600):
+    def baixar_fn(url, destino, timeout=600, **kw):
         durante.append(atualizacao_em_andamento(cfg))
         return baixar_de(sig, scm)(url, destino, timeout)
 
@@ -156,6 +156,72 @@ def test_falha_no_pos_carga_vira_aviso(cfg, base_antiga, zips_exemplo):
     assert st["erro"] is None
     assert st["ultima_ok"] != ULTIMA_OK_ANTIGA
     assert base_antiga.read_bytes() != CONTEUDO_ANTIGO
+    # visível à parte (faixa no app), não só no meio dos avisos
+    assert "recálculo das buscas salvas falhou" in st["erro_recalculo"]
+    assert "fotos quebradas" in st["erro_recalculo"]
+
+    # a próxima atualização boa limpa o erro de recálculo
+    assert atualizar(cfg, HOJE, baixar_fn=baixar_de(sig, scm), pos_carga=lambda c, h: None).ok
+    assert ler_status(cfg)["erro_recalculo"] is None
+
+
+def test_situacoes_desconhecidas_no_status(cfg, zips_exemplo):
+    sig, scm = zips_exemplo()
+
+    rel = atualizar(cfg, HOJE, baixar_fn=baixar_de(sig, scm))
+
+    assert rel.ok is True, rel.erro
+    assert ler_status(cfg)["situacoes_desconhecidas"] == [{"situacao": "Situação Nova de Teste", "processos": 1}]
+
+
+def test_ler_status_ignora_situacoes_mal_formadas(cfg):
+    (cfg.data_dir / "status.json").write_text(json.dumps(
+        {"situacoes_desconhecidas": [{"situacao": "X", "processos": 3}, {"situacao": 1}, "lixo",
+                                     {"situacao": "Y", "processos": "2"}],
+         "erro_recalculo": 5}), encoding="utf-8")
+    st = ler_status(cfg)
+    assert st["situacoes_desconhecidas"] == [{"situacao": "X", "processos": 3}]
+    assert st["erro_recalculo"] is None
+
+
+def test_prazo_total_dos_downloads(cfg, base_antiga, monkeypatch):
+    """Os dois downloads juntos têm um prazo total; o segundo recebe só o que sobrou dele."""
+    t = [0.0]
+    monkeypatch.setattr(A.time, "monotonic", lambda: t[0])
+    prazos = []
+
+    def baixar_fn(url, destino, timeout=600, prazo=None):
+        prazos.append(prazo)
+        t[0] += 3000.0
+        if len(prazos) == 2:
+            raise DownloadError("passou do prazo")
+        Path(destino).write_bytes(b"x")
+        return destino
+
+    rel = atualizar(cfg, HOJE, baixar_fn=baixar_fn)
+
+    assert rel.ok is False
+    assert prazos[0] == pytest.approx(A.PRAZO_DOWNLOADS_S)
+    assert prazos[1] == pytest.approx(A.PRAZO_DOWNLOADS_S - 3000.0)
+    assert base_antiga.read_bytes() == CONTEUDO_ANTIGO
+
+
+def test_prazo_total_esgotado_antes_do_segundo_download(cfg, base_antiga, monkeypatch):
+    t = [0.0]
+    monkeypatch.setattr(A.time, "monotonic", lambda: t[0])
+    chamadas = []
+
+    def baixar_fn(url, destino, timeout=600, prazo=None):
+        chamadas.append(url)
+        t[0] += A.PRAZO_DOWNLOADS_S + 1
+        Path(destino).write_bytes(b"x")
+        return destino
+
+    rel = atualizar(cfg, HOJE, baixar_fn=baixar_fn)
+
+    assert rel.ok is False and len(chamadas) == 1
+    assert "minutos" in rel.erro
+    assert base_antiga.read_bytes() == CONTEUDO_ANTIGO
 
 
 def test_base_em_uso_mantem_base_antiga(cfg, zips_exemplo, monkeypatch):
@@ -209,7 +275,7 @@ def test_atualizacao_concorrente_recusada(cfg, base_antiga, zips_exemplo):
     sig, scm = zips_exemplo()
     internos = []
 
-    def baixar_fn(url, destino, timeout=600):
+    def baixar_fn(url, destino, timeout=600, **kw):
         if not internos:
             internos.append(atualizar(cfg, HOJE, baixar_fn=baixar_de(sig, scm)))
         return baixar_de(sig, scm)(url, destino, timeout)
@@ -250,7 +316,8 @@ def test_sobras_de_execucao_interrompida_sao_limpas(cfg, base_antiga, zips_exemp
 
 
 def test_ler_status_ausente_ou_corrompido(cfg):
-    vazio = {"ultima_ok": None, "ultima_tentativa": None, "erro": None, "avisos": []}
+    vazio = {"ultima_ok": None, "ultima_tentativa": None, "erro": None, "avisos": [],
+             "situacoes_desconhecidas": [], "erro_recalculo": None}
     assert ler_status(cfg) == vazio
     (cfg.data_dir / "status.json").write_text('{"ultima_ok": "2026-12-1', encoding="utf-8")
     assert ler_status(cfg) == vazio
@@ -309,7 +376,7 @@ def test_cli_se_desatualizado_com_base_em_dia(cfg, monkeypatch, sem_console):
 def test_cli_falha_sem_console(cfg, monkeypatch, sem_console):
     monkeypatch.setenv("PROSPEC_DATA_DIR", str(cfg.data_dir))
 
-    def falhar(url, destino, timeout=600):
+    def falhar(url, destino, timeout=600, **kw):
         raise DownloadError("sem internet")
 
     monkeypatch.setattr(A, "baixar", falhar)

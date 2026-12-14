@@ -39,8 +39,16 @@ if errorlevel 1 goto erro_venv
 
 :instalar
 echo Instalando as dependências (pode demorar alguns minutos)...
-"%VENV%\Scripts\python.exe" -m pip install -e .[dev]
+rem constraints.txt fixa as versões validadas (o outro PC fica igual ao de desenvolvimento)
+"%VENV%\Scripts\python.exe" -m pip install -c constraints.txt -e .[dev]
 if errorlevel 1 goto erro_pip
+
+rem Tarefa diária no Agendador de Tarefas do Windows, no horário do config.json (padrão 07:00).
+rem Com PROSPEC_SEM_TAREFA=1 a tarefa não é registrada. Se falhar, só avisa: o app funciona assim mesmo.
+echo.
+echo Agendando a atualização diária da base da ANM...
+"%VENV%\Scripts\python.exe" -m prospec.agendador
+if errorlevel 1 echo A instalação continua: o app atualiza a base quando é aberto.
 
 echo.
 echo Instalação concluída com sucesso.

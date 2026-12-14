@@ -86,6 +86,9 @@ _HORARIO = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 MSG_ERRO_INTERNO = ("Erro interno no app: a operação não foi concluída. Tente de novo; se continuar, "
                     "reinicie o app (o detalhe fica no registro do servidor).")
 MSG_HORARIO ="Horário inválido: use HH:MM, de 00:00 a 23:59 (por exemplo 07:00)."
+CACHE_TAREFA_S = 600.0             # por quanto tempo vale a consulta "a tarefa diária existe?"
+INTERVALO_VERIFICACAO_S = 3600.0   # app aberto: de quanto em quanto tempo vê se a base precisa atualizar
+IDADE_ALERTA = timedelta(hours=30)  # base mais velha que isto: faixa amarela de base desatualizada
 
 
 # =============================================================================
@@ -414,6 +417,27 @@ class _Estado:
         self.thread: threading.Thread | None = None
         self.trava_nominatim = threading.Lock()
         self.ultima_nominatim = 0.0
+        self.trava_tarefa = threading.Lock()
+        self._tarefa: tuple[bool | None, float] | None = None  # (existe?, quando foi consultada)
+        self.parar = threading.Event()
+        self.vigia: threading.Thread | None = None
+
+    # ---------------------------------------------------------------- tarefa do Windows
+    def tarefa_agendada(self) -> bool | None:
+        """A tarefa diária existe no Agendador? (consulta guardada por CACHE_TAREFA_S; None = não se sabe)"""
+        with self.trava_tarefa:
+            if self._tarefa is None or time.monotonic() - self._tarefa[1] >= CACHE_TAREFA_S:
+                try:
+                    existe = agendador.tarefa_existe()
+                except Exception:
+                    log.exception("não foi possível consultar a tarefa agendada")
+                    existe = None
+                self._tarefa = (existe, time.monotonic())
+            return self._tarefa[0]
+
+    def marcar_tarefa(self, existe: bool | None) -> None:
+        with self.trava_tarefa:
+            self._tarefa = (existe, time.monotonic())
 
     # ---------------------------------------------------------------- datas
     def hoje(self) -> date:
@@ -485,6 +509,29 @@ class _Estado:
             self.thread.start()
             return True
 
+    def verificar_atualizacao(self) -> None:
+        """Dispara a atualização se a base precisa (sem atualização boa há mais de 24 h ou sem base)."""
+        try:
+            if mod_atualizar.precisa_atualizar(self.cfg, self.relogio()):
+                self.disparar_atualizacao()
+        except Exception:
+            log.exception("não foi possível verificar/iniciar a atualização")
+
+    def _vigiar(self) -> None:
+        while not self.parar.wait(INTERVALO_VERIFICACAO_S):
+            self.verificar_atualizacao()
+
+    def iniciar_vigia(self) -> None:
+        """App aberto por dias: confere de hora em hora (a tarefa do Windows pode faltar ou falhar)."""
+        self.parar.clear()
+        self.vigia = threading.Thread(target=self._vigiar, name="vigia-atualizacao", daemon=True)
+        self.vigia.start()
+
+    def parar_vigia(self) -> None:
+        self.parar.set()
+        if self.vigia is not None:
+            self.vigia.join(timeout=5)
+
     def _rodar_atualizacao(self) -> None:
         try:
             mod_atualizar.atualizar(self.cfg, pos_carga=mod_mudancas.recalcular_fotos)
@@ -544,12 +591,12 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI):
         if atualizar_ao_iniciar:
-            try:
-                if mod_atualizar.precisa_atualizar(cfg, relogio()):
-                    estado.disparar_atualizacao()
-            except Exception:
-                log.exception("não foi possível verificar/iniciar a atualização ao abrir")
-        yield
+            estado.verificar_atualizacao()
+            estado.iniciar_vigia()
+        try:
+            yield
+        finally:
+            estado.parar_vigia()
 
     app = FastAPI(title="Prospecção ANM", lifespan=ciclo_de_vida, docs_url=None, redoc_url=None,
                   openapi_url=None)
@@ -613,8 +660,16 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
     @app.get("/api/status")
     def status():
         st = mod_atualizar.ler_status(cfg)
-        st.update(atualizando=estado.atualizando(), proxima=estado.proxima().isoformat(timespec="seconds"),
-                  horario_atualizacao=cfg.horario_atualizacao, base_disponivel=estado.caminho_base.is_file())
+        tarefa = estado.tarefa_agendada()
+        ultima = mod_atualizar._data(st["ultima_ok"])
+        base_disponivel = estado.caminho_base.is_file()
+        st.update(atualizando=estado.atualizando(),
+                  # sem a tarefa no Windows não há "próxima" a prometer (None = não deu para consultar)
+                  proxima=None if tarefa is False else estado.proxima().isoformat(timespec="seconds"),
+                  tarefa_agendada=tarefa,
+                  horario_atualizacao=cfg.horario_atualizacao, base_disponivel=base_disponivel,
+                  desatualizada=bool(base_disponivel and ultima is not None
+                                     and relogio() - ultima > IDADE_ALERTA))
         return st
 
     @app.get("/api/config")
@@ -643,6 +698,7 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
                     log.exception("não foi possível devolver a tarefa ao horário %s", anterior)
                 raise HTTPException(500, f"O novo horário não pôde ser gravado ({e}). O horário continua {anterior}.")
             cfg.horario_atualizacao = novo.horario_atualizacao
+            estado.marcar_tarefa(True)
         return {"horario_atualizacao": cfg.horario_atualizacao}
 
     @app.post("/api/atualizar", status_code=202)

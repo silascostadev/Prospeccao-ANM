@@ -40,6 +40,8 @@ class FormatoANMError(Exception):
 class RelatorioCarga:
     n_processos: int
     avisos: list[str] = field(default_factory=list)
+    # situação de título fora de colunas.SITUACOES_* -> nº de processos com algum título nela
+    situacoes_desconhecidas: dict[str, int] = field(default_factory=dict)
 
 
 # Colunas do SIGMINE que a carga usa (NOME, ID, ULT_EVENTO... não são necessárias).
@@ -364,7 +366,7 @@ def _montar(shp: Path, scm_zip: Path, tmp: Path, saida: Path, hoje: date) -> Rel
             avisos.insert(0, f"{n_sem_scm} processo(s) do SIGMINE sem dados no Cadastro Mineiro (SCM): "
                              "selo Sem título, titular do SIGMINE")
         _titular_do_sigmine(con)
-        _selos(con, hoje, avisos)
+        desconhecidas = _selos(con, hoje, avisos)
 
         con.execute(f"ATTACH '{_sql_texto(saida.as_posix())}' AS saida")
         _tabelas_finais(con, hoje)
@@ -372,7 +374,7 @@ def _montar(shp: Path, scm_zip: Path, tmp: Path, saida: Path, hoje: date) -> Rel
         con.execute("DETACH saida")
     finally:
         con.close()
-    return RelatorioCarga(n_processos=n_processos, avisos=avisos)
+    return RelatorioCarga(n_processos=n_processos, avisos=avisos, situacoes_desconhecidas=desconhecidas)
 
 
 def _conferir_conteudo(con) -> int:
@@ -477,29 +479,40 @@ def _tabelas_trabalho(con, hoje: date) -> None:
     """)
 
 
-def _selos(con, hoje: date, avisos: list[str]) -> None:
-    """Selo de cada processo com `classificar`, a partir das situações (descrições) dos títulos."""
+def _selos(con, hoje: date, avisos: list[str]) -> dict[str, int]:
+    """Selo de cada processo com `classificar`, a partir das situações (descrições) dos títulos.
+
+    Cada aviso de `classificar` entra uma vez em `avisos`, com o nº de processos em que apareceu.
+    Devolve {situação desconhecida: nº de processos com algum título nela}.
+    """
     linhas = con.execute("""
         SELECT s.processo, t.situacao, t.data_publicacao, t.vencimento_raw
         FROM sig s LEFT JOIN w_titulos t USING (processo)
         ORDER BY s.processo
     """).fetchall()
-    vistos = set(avisos)
+    conhecidas = C.SITUACOES_EM_VIGOR | C.SITUACOES_FORA_VIGOR
+    contagem: dict[str, int] = {}
+    desconhecidas: dict[str, int] = {}
     resultado = []
     for processo, grupo in groupby(linhas, key=lambda r: r[0]):
         titulos = [Titulo(situacao, pub, venc) for _, situacao, pub, venc in grupo if situacao is not None]
         r = classificar(titulos, hoje)
-        for a in r.avisos:
-            if a not in vistos:
-                vistos.add(a)
-                avisos.append(a)
+        for a in dict.fromkeys(r.avisos):
+            contagem[a] = contagem.get(a, 0) + 1
+        for situacao in {t.situacao for t in titulos if t.situacao not in conhecidas}:
+            desconhecidas[situacao] = desconhecidas.get(situacao, 0) + 1
         resultado.append((processo, r.selo.value,
                           r.vencimento.isoformat() if r.vencimento else None, r.vencimento_texto))
+    vistos = set(avisos)
+    for a, n in contagem.items():
+        if a not in vistos:
+            avisos.append(f"{a} ({n} processo{'' if n == 1 else 's'})")
     df = pd.DataFrame(resultado, columns=["processo", "selo", "vencimento", "vencimento_texto"])
     con.register("selos_df", df)
     con.execute("CREATE TABLE w_selos AS SELECT processo, selo, CAST(vencimento AS DATE) AS vencimento, "
                 "vencimento_texto FROM selos_df")
     con.unregister("selos_df")
+    return dict(sorted(desconhecidas.items(), key=lambda par: (-par[1], par[0])))
 
 
 def _juntar(coluna: str) -> str:

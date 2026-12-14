@@ -113,6 +113,12 @@ def test_situacao_desconhecida_aviso_uma_vez(base):
     _, rel = base
     avisos = [a for a in rel.avisos if "Situação Nova de Teste" in a]
     assert len(avisos) == 1
+    assert "1 processo" in avisos[0]  # quantos processos têm a situação
+
+
+def test_situacoes_desconhecidas_com_numero_de_processos(base):
+    _, rel = base
+    assert rel.situacoes_desconhecidas == {"Situação Nova de Teste": 1}
 
 
 def test_tabelas_de_detalhe(base):

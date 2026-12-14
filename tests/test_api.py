@@ -35,6 +35,7 @@ def sem_efeitos_externos(monkeypatch):
         raise AssertionError("efeito externo não simulado neste teste")
 
     monkeypatch.setattr(prospec.agendador, "registrar_tarefa", proibido)
+    monkeypatch.setattr(prospec.agendador, "tarefa_existe", lambda: True)
     monkeypatch.setattr(prospec.atualizar, "atualizar", proibido)
     monkeypatch.setattr(modulo_app, "_get_nominatim", proibido)
 
@@ -537,6 +538,83 @@ def test_nao_atualiza_ao_iniciar_com_base_recente(pasta, monkeypatch):
     with _cliente(pasta, atualizar_ao_iniciar=True) as c:
         assert c.get("/api/status").status_code == 200
     assert falsa.chamadas == []
+
+
+def test_status_sem_tarefa_agendada_nao_promete_proxima(pasta, monkeypatch):
+    consultas = []
+
+    def existe():
+        consultas.append(1)
+        return False
+
+    monkeypatch.setattr(prospec.agendador, "tarefa_existe", existe)
+    with _cliente(pasta) as c:
+        d = c.get("/api/status").json()
+        assert d["tarefa_agendada"] is False
+        assert d["proxima"] is None
+        assert d["horario_atualizacao"] == "07:00"
+        c.get("/api/status")
+    assert len(consultas) == 1  # consulta ao Agendador guardada (barata)
+
+
+def test_status_tarefa_desconhecida_mantem_proxima(pasta, monkeypatch):
+    monkeypatch.setattr(prospec.agendador, "tarefa_existe", lambda: None)
+    with _cliente(pasta) as c:
+        d = c.get("/api/status").json()
+    assert d["tarefa_agendada"] is None and d["proxima"] == "2026-12-14T07:00:00"
+
+
+def test_status_consulta_tarefa_de_novo_depois_do_prazo(pasta, monkeypatch):
+    respostas = [False, True]
+    monkeypatch.setattr(prospec.agendador, "tarefa_existe", lambda: respostas.pop(0))
+    monkeypatch.setattr(modulo_app, "CACHE_TAREFA_S", 0.0)
+    with _cliente(pasta) as c:
+        assert c.get("/api/status").json()["tarefa_agendada"] is False
+        assert c.get("/api/status").json()["tarefa_agendada"] is True
+
+
+def test_put_config_marca_tarefa_agendada(pasta, monkeypatch):
+    monkeypatch.setattr(prospec.agendador, "tarefa_existe", lambda: False)
+    monkeypatch.setattr(prospec.agendador, "registrar_tarefa", lambda cfg: None)
+    with _cliente(pasta) as c:
+        assert c.get("/api/status").json()["proxima"] is None
+        assert c.put("/api/config", json={"horario_atualizacao": "18:30"}).status_code == 200
+        d = c.get("/api/status").json()
+    assert d["tarefa_agendada"] is True and d["proxima"] == "2026-12-13T18:30:00"
+
+
+@pytest.mark.parametrize("ultima_ok, esperado", [
+    ("2026-12-13T09:00:00", False),   # 1 h
+    ("2026-12-12T05:00:00", False),   # 29 h
+    ("2026-12-12T03:00:00", True),    # 31 h
+    (None, False),                    # nunca baixada: outro aviso
+])
+def test_status_base_desatualizada(pasta, ultima_ok, esperado):
+    _status(pasta, ultima_ok=ultima_ok)
+    with _cliente(pasta) as c:
+        assert c.get("/api/status").json()["desatualizada"] is esperado
+
+
+def test_status_situacoes_desconhecidas_e_erro_de_recalculo(pasta):
+    _status(pasta, situacoes_desconhecidas=[{"situacao": "Nova", "processos": 12}],
+            erro_recalculo="A base foi atualizada, mas o recálculo das buscas salvas falhou: disco cheio")
+    with _cliente(pasta) as c:
+        d = c.get("/api/status").json()
+    assert d["situacoes_desconhecidas"] == [{"situacao": "Nova", "processos": 12}]
+    assert "disco cheio" in d["erro_recalculo"]
+
+
+def test_app_aberto_verifica_atualizacao_periodicamente(pasta, monkeypatch):
+    falsa = _AtualizacaoFalsa()
+    falsa.liberar.set()
+    monkeypatch.setattr(prospec.atualizar, "atualizar", falsa)
+    respostas = [False, False, True]  # ao abrir, 1ª verificação periódica, 2ª verificação periódica
+    monkeypatch.setattr(prospec.atualizar, "precisa_atualizar",
+                        lambda cfg, agora: respostas.pop(0) if respostas else False)
+    monkeypatch.setattr(modulo_app, "INTERVALO_VERIFICACAO_S", 0.05)
+    with _cliente(pasta, atualizar_ao_iniciar=True):
+        assert falsa.comecou.wait(5)
+    assert len(falsa.chamadas) == 1
 
 
 # ---------------------------------------------------------------- geocodificar

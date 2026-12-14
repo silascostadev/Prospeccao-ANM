@@ -75,6 +75,32 @@ def test_baixar_http_404(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+def test_baixar_prazo_total(tmp_path, monkeypatch):
+    """Servidor a conta-gotas: cada bloco chega antes do limite por leitura, mas o total passa do prazo."""
+    import prospec.anm.download as D
+    t = [0.0]
+    monkeypatch.setattr(D.time, "monotonic", lambda: t[0])
+
+    class Lento(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(10):
+                t[0] += 100.0
+                yield b"x" * 10
+
+    def handler(request):
+        return httpx.Response(200, stream=Lento())
+
+    with pytest.raises(DownloadError, match="minutos"):
+        baixar(URL, tmp_path / "BRASIL.zip", prazo=300.0, transport=httpx.MockTransport(handler))
+
+    assert not list(tmp_path.iterdir())
+
+
+def test_baixar_prazo_padrao_de_uma_hora():
+    import inspect
+    assert inspect.signature(baixar).parameters["prazo"].default == 3600
+
+
 def test_baixar_erro_de_rede(tmp_path):
     def handler(request):
         raise httpx.ConnectError("falhou", request=request)

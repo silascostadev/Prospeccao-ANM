@@ -48,6 +48,9 @@ ESPERA_TROCA_S = 120.0
 INTERVALO_TROCA_S = 0.5
 ESPERA_TRAVA_S = 2.0  # cobre a verificação momentânea de atualizacao_em_andamento
 IDADE_MAXIMA = timedelta(hours=24)
+# Prazo total dos dois downloads juntos, além do limite por leitura do baixar (um servidor que
+# manda dados a conta-gotas nunca estoura o limite por leitura).
+PRAZO_DOWNLOADS_S = 60 * 60.0
 
 log = logging.getLogger("prospec.atualizar")
 
@@ -68,7 +71,8 @@ class AtualizacaoError(Exception):
 # status.json
 # =============================================================================
 def _status_vazio() -> dict:
-    return {"ultima_ok": None, "ultima_tentativa": None, "erro": None, "avisos": []}
+    return {"ultima_ok": None, "ultima_tentativa": None, "erro": None, "avisos": [],
+            "situacoes_desconhecidas": [], "erro_recalculo": None}
 
 
 def ler_status(cfg: Config) -> dict:
@@ -80,11 +84,16 @@ def ler_status(cfg: Config) -> dict:
         return st
     if not isinstance(dados, dict):
         return st
-    for chave in ("ultima_ok", "ultima_tentativa", "erro"):
+    for chave in ("ultima_ok", "ultima_tentativa", "erro", "erro_recalculo"):
         if isinstance(dados.get(chave), str):
             st[chave] = dados[chave]
     if isinstance(dados.get("avisos"), list):
         st["avisos"] = [str(a) for a in dados["avisos"]]
+    if isinstance(dados.get("situacoes_desconhecidas"), list):
+        st["situacoes_desconhecidas"] = [
+            {"situacao": s["situacao"], "processos": s["processos"]} for s in dados["situacoes_desconhecidas"]
+            if isinstance(s, dict) and isinstance(s.get("situacao"), str)
+            and type(s.get("processos")) is int]
     return st
 
 
@@ -214,7 +223,7 @@ def _atualizar_com_trava(cfg, pasta: Path, hoje: date, inicio: datetime, baixar_
     st["ultima_tentativa"] = inicio.isoformat(timespec="seconds")
     log.info("atualização iniciada (hoje=%s, pasta=%s)", hoje.isoformat(), pasta)
     try:
-        avisos = _baixar_montar_trocar(pasta, hoje, baixar_fn)
+        avisos, situacoes = _baixar_montar_trocar(pasta, hoje, baixar_fn)
     except Exception as e:
         erro = _mensagem(e)
         log.error("atualização falhou: %s", erro, exc_info=not isinstance(e, (AtualizacaoError, DownloadError,
@@ -224,31 +233,38 @@ def _atualizar_com_trava(cfg, pasta: Path, hoje: date, inicio: datetime, baixar_
         return RelatorioAtualizacao(False, _data(st["ultima_ok"]), erro, [])
 
     data_base = datetime.now().replace(microsecond=0)
+    erro_recalculo = None
     if pos_carga is not None:
         try:
             pos_carga(cfg, hoje)
         except Exception as e:
-            aviso = f"A base foi atualizada, mas o recálculo das buscas salvas falhou: {e}"
-            log.error(aviso, exc_info=True)
-            avisos.append(aviso)
-    st.update(ultima_ok=data_base.isoformat(), erro=None, avisos=avisos)
+            erro_recalculo = (f"A base foi atualizada, mas o recálculo das buscas salvas falhou: {str(e).rstrip('.')}. "
+                              "As mudanças das buscas salvas podem estar incompletas até a próxima atualização.")
+            log.error(erro_recalculo, exc_info=True)
+            avisos.append(erro_recalculo)
+    st.update(ultima_ok=data_base.isoformat(), erro=None, avisos=avisos, erro_recalculo=erro_recalculo,
+              situacoes_desconhecidas=[{"situacao": s, "processos": n} for s, n in situacoes.items()])
     _gravar_status_seguro(cfg, st)
     log.info("atualização concluída em %.0f s (%d aviso(s))", (datetime.now() - inicio).total_seconds(),
              len(avisos))
     return RelatorioAtualizacao(True, data_base, None, avisos)
 
 
-def _baixar_montar_trocar(pasta: Path, hoje: date, baixar_fn) -> list[str]:
+def _baixar_montar_trocar(pasta: Path, hoje: date, baixar_fn) -> tuple[list[str], dict[str, int]]:
     staging = pasta / PASTA_STAGING
     nova = pasta / ARQ_NOVA
     _limpar_sobras(pasta, staging, nova)
     staging.mkdir(parents=True, exist_ok=True)
     try:
         arquivos = []
+        limite = time.monotonic() + PRAZO_DOWNLOADS_S
         for url in (URL_SIGMINE, URL_SCM):
             t = time.monotonic()
             destino = staging / url.rsplit("/", 1)[-1]
-            caminho = Path(baixar_fn(url, destino))
+            if limite - t <= 0:
+                raise DownloadError(f"os downloads passaram do limite de {PRAZO_DOWNLOADS_S / 60:.0f} minutos "
+                                    f"({destino.name} não foi baixado)")
+            caminho = Path(baixar_fn(url, destino, prazo=limite - t))
             log.info("baixado %s (%d bytes, %.0f s)", caminho.name, caminho.stat().st_size, time.monotonic() - t)
             arquivos.append(caminho)
 
@@ -259,7 +275,7 @@ def _baixar_montar_trocar(pasta: Path, hoje: date, baixar_fn) -> list[str]:
         _conferir_base_nova(nova)
         _trocar_base(nova, pasta / ARQ_BASE)
         log.info("base substituída")
-        return list(rel.avisos)
+        return list(rel.avisos), dict(rel.situacoes_desconhecidas)
     finally:
         _limpar_sobras(pasta, staging, nova)
 
