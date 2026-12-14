@@ -1,6 +1,6 @@
 // Tela de Configurações: horário da atualização diária (registra a tarefa no Windows ao salvar),
 // "Atualizar agora" e o editor dos grupos de substâncias.
-import { $, el, api, fmtInt, fmtData, fmtHora, mostrarAviso } from './comum.js';
+import { $, el, api, fmtInt, fmtData, fmtHora, mostrarAviso, tipoAviso } from './comum.js';
 import { estado, ouvir, emitir } from './estado.js';
 import { criarMulti } from './multi.js';
 import { carregarBuscas } from './pesquisa.js';
@@ -32,10 +32,26 @@ function desenharAtualizacao() {
       : 'A base da ANM ainda não foi baixada.');
     if (s.atualizando) linhas.push('Atualizando agora… (leva alguns minutos; o app continua usando a base atual)');
     else if (s.proxima) linhas.push(`Próxima atualização: ${fmtData(s.proxima)} às ${fmtHora(s.proxima)}.`);
+    if (s.tarefa_agendada === false) {
+      linhas.push(el('span', { class: 'cfg-erro' }, `A atualização diária não está agendada: a tarefa “${NOME_TAREFA}” não existe `
+        + 'no Agendador de Tarefas do Windows. Para criá-la, escolha o horário abaixo e clique em “Salvar horário”.'));
+    }
     if (s.erro) linhas.push(el('span', { class: 'cfg-erro' }, `A última tentativa (${fmtData(s.ultima_tentativa)} às ${fmtHora(s.ultima_tentativa)}) falhou: ${s.erro}`));
-    if ((s.avisos || []).length) {
-      linhas.push(el('details', {}, el('summary', {}, `${fmtInt(s.avisos.length)} aviso${s.avisos.length === 1 ? '' : 's'} da última atualização`),
-        el('ul', {}, s.avisos.map((a) => el('li', {}, a)))));
+    if (s.erro_recalculo) linhas.push(el('span', { class: 'cfg-erro' }, s.erro_recalculo));
+    const avisos = s.avisos || [];
+    if (avisos.length) {
+      // agrupados por assunto, para não confundir, por exemplo, situação desconhecida com data ilegível
+      const grupos = new Map();
+      for (const a of avisos) {
+        const tipo = tipoAviso(a);
+        if (!grupos.has(tipo)) grupos.set(tipo, []);
+        grupos.get(tipo).push(a);
+      }
+      const abrir = grupos.has('Situação de título desconhecida') || grupos.has('Buscas salvas');
+      linhas.push(el('details', { class: 'cfg-avisos', open: abrir },
+        el('summary', {}, `${fmtInt(avisos.length)} aviso${avisos.length === 1 ? '' : 's'} da última atualização`),
+        el('ul', {}, [...grupos].flatMap(([tipo, itens]) => itens.map((a) =>
+          el('li', {}, el('span', { class: `tag ${tipo === 'Outro aviso' ? 's' : 'y'} tipo` }, tipo), a))))));
     }
   }
   $('cfg-status').replaceChildren(...linhas.map((l) => el('div', {}, l)));

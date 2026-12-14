@@ -21,6 +21,7 @@
   <span class="upd" id="status-base">Carregando…</span>
 </header>
 <div id="faixa-erro" class="faixa-erro hidden" role="alert"></div>
+<div id="faixa-alertas" class="faixa-alertas hidden" role="status"></div>
 
 <!-- ============ PESQUISA ============ -->
 <section id="aba-pesquisa">
@@ -161,7 +162,8 @@
         <button class="btn" type="submit" id="cfg-salvar-horario">Salvar horário</button>
       </form>
       <div class="note">Ao salvar, o app cria (ou ajusta) a tarefa “ProspeccaoANM-Atualizar” no Agendador de Tarefas do Windows.
-        Se o PC estiver desligado nesse horário, a base é atualizada quando o app abrir.</div>
+        Se o PC estiver desligado nesse horário, a tarefa roda assim que ele for ligado (também na bateria), e o app
+        aberto confere a base de hora em hora.</div>
       <div class="cfg-linha">
         <button class="btn alt" type="button" id="cfg-atualizar">Atualizar agora</button>
         <span class="note">Baixa os arquivos da ANM agora (alguns minutos). As buscas continuam funcionando com a base atual.</span>

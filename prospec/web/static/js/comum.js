@@ -83,6 +83,17 @@ export const semAcento = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '
 export const CLASSE_SELO = { 'Válido': 'g', 'Sem vencimento': 'y', 'Vencido': 'r', 'Sem título': 's' };
 export const tagSelo = (selo) => (selo ? el('span', { class: `tag ${CLASSE_SELO[selo] || 's'}` }, selo) : '');
 
+// ---------------------------------------------------------------- avisos da atualização da base
+/** Tipo de um aviso de status.json["avisos"], para mostrá-los separados por assunto. */
+export function tipoAviso(texto) {
+  const t = String(texto || '');
+  if (/situação de título desconhecida/i.test(t)) return 'Situação de título desconhecida';
+  if (/recálculo das buscas salvas/i.test(t)) return 'Buscas salvas';
+  if (/ilegív/i.test(t)) return 'Data ilegível';
+  if (/Cadastro Mineiro|sem geometria/i.test(t)) return 'Dados incompletos da ANM';
+  return 'Outro aviso';
+}
+
 // ---------------------------------------------------------------- avisos (progresso, erros, informação)
 /**
  * Mostra um aviso em `onde` (padrão: acima da tabela da Pesquisa). tipo: 'erro' | 'info' | 'progresso'.

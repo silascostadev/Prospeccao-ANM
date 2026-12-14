@@ -5,7 +5,7 @@
 //   js/detalhes.js painel do processo    js/exportar.js  Excel/KMZ
 //   js/mapa.js     aba Mapa / Raio da obra (Leaflet carregado só quando a aba abre)
 //   js/salvas.js   aba Buscas salvas    js/configuracoes.js  horário, "Atualizar agora", grupos
-import { $, el, api, fmtData, fmtHora, hojeIso, diasEntre } from './js/comum.js';
+import { $, el, api, fmtData, fmtHora, fmtInt, hojeIso, diasEntre, tipoAviso } from './js/comum.js';
 import { estado, ouvir, emitir, mostrarAba } from './js/estado.js';
 import { definirOpcoes } from './js/filtros.js';
 import { iniciarPesquisa, carregarBuscas } from './js/pesquisa.js';
@@ -33,14 +33,24 @@ function textoProxima(iso) {
   return `${fmtData(iso)} às ${fmtHora(iso)}`;
 }
 
+const NOME_TAREFA = 'ProspeccaoANM-Atualizar';
+const plural = (n, um, varios) => (n === 1 ? um : varios);
+
 function desenharStatus(s) {
   const partes = [s.ultima_ok
     ? `Base ANM atualizada em ${fmtData(s.ultima_ok)} às ${fmtHora(s.ultima_ok)}`
     : 'Base ANM ainda não baixada'];
   if (s.atualizando) partes.push('atualizando agora…');
   else if (s.proxima) partes.push(`próxima: ${textoProxima(s.proxima)}`);
-  $('status-base').textContent = partes.join(' · ');
-  $('status-base').title = (s.avisos || []).length ? `Avisos da última atualização:\n${s.avisos.join('\n')}` : '';
+  else if (s.tarefa_agendada === false) partes.push('atualização diária não agendada');
+  const avisos = s.avisos || [];
+  $('status-base').replaceChildren(partes.join(' · '), avisos.length
+    ? el('span', {}, ' · ', el('a', { href: '#config', title: 'Ver os avisos em Configurações' },
+      `⚠ ${fmtInt(avisos.length)} ${plural(avisos.length, 'aviso', 'avisos')}`))
+    : '');
+  $('status-base').title = avisos.length
+    ? `Avisos da última atualização:\n${avisos.map((a) => `[${tipoAviso(a)}] ${a}`).join('\n')}` : '';
+  desenharAlertas(s);
 
   const faixa = $('faixa-erro');
   if (s.erro) {
@@ -54,6 +64,37 @@ function desenharStatus(s) {
     faixa.classList.add('hidden');
     faixa.replaceChildren();
   }
+}
+
+/** Faixa amarela: coisas que pedem atenção mesmo com a última atualização bem-sucedida. */
+function desenharAlertas(s) {
+  const linhas = [];
+  if (s.desatualizada && !s.atualizando && !s.erro) {  // com erro, a faixa vermelha já explica
+    linhas.push([el('b', {}, 'Base ANM desatualizada:'),
+      `a última atualização boa foi em ${fmtData(s.ultima_ok)} às ${fmtHora(s.ultima_ok)}. `,
+      'Os selos de validade e as mudanças podem não refletir a situação atual. Use “Atualizar agora” em ',
+      el('a', { href: '#config' }, 'Configurações'), '.']);
+  }
+  if (s.tarefa_agendada === false) {
+    linhas.push([el('b', {}, 'Atualização diária não agendada:'),
+      `a tarefa “${NOME_TAREFA}” não existe no Agendador de Tarefas do Windows. Para criá-la, abra `,
+      el('a', { href: '#config' }, 'Configurações'), ' e clique em “Salvar horário”. ',
+      'Enquanto isso, o app atualiza a base quando está aberto.']);
+  }
+  const desconhecidas = s.situacoes_desconhecidas || [];
+  if (desconhecidas.length) {
+    const nomes = desconhecidas.map((d) => `“${d.situacao}” em ${fmtInt(d.processos)} ${plural(d.processos, 'processo', 'processos')}`).join('; ');
+    linhas.push([el('b', {}, `${plural(desconhecidas.length, 'Situação de título desconhecida', 'Situações de título desconhecidas')}:`),
+      `a ANM usou ${nomes}. `,
+      'O app não sabe se essas situações valem como título em vigor: quando ela é a do título mais recente, ',
+      'o processo aparece como “Sem título”. Confira esses processos na ANM.']);
+  }
+  if (s.erro_recalculo) {
+    linhas.push([el('b', {}, 'Buscas salvas:'), s.erro_recalculo]);
+  }
+  const faixa = $('faixa-alertas');
+  faixa.replaceChildren(...linhas.map((l) => el('div', {}, l)));
+  faixa.classList.toggle('hidden', !linhas.length);
 }
 
 let timerStatus = null;
@@ -117,6 +158,21 @@ ouvir('novos-sem-grupo', desenharAvisoNovos);  // Configurações leu os grupos 
 ouvir('pedir-status', verificarStatus);     // Configurações: depois de salvar o horário ou pedir a atualização
 // grupos novos nas sugestões do filtro; um grupo alterado muda o resultado das pesquisas que o usam
 ouvir('grupos-salvos', async () => { await carregarOpcoes(); emitir('resultado-mudou'); });
+
+// ------------------------------------------------------------------ virada do dia
+// Página aberta de um dia para o outro: o selo (Válido → Vencido), "vence em até 90 dias", as buscas salvas
+// e o "próxima: hoje/amanhã" dependem da data. Na troca do dia, refaz tudo como se a base fosse nova.
+let diaAtual = hojeIso();
+function conferirDia() {
+  const hoje = hojeIso();
+  if (hoje === diaAtual) return;
+  diaAtual = hoje;
+  verificarStatus();
+  carregarBuscas();
+  emitir('base-nova', estado.status);
+}
+setInterval(conferirDia, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) conferirDia(); });
 
 iniciarPesquisa();
 iniciarMapa();
