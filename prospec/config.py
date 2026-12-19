@@ -20,6 +20,7 @@ class Config:
     data_dir: Path = field(default_factory=_data_dir_efetivo)
     horario_atualizacao: str = "07:00"
     porta: int = 8765
+    colunas: list[str] | None = None  # ordem das colunas na tela e no Excel (None = a original)
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -31,11 +32,14 @@ def load_config(path: Path | None = None) -> Config:
     dados = json.loads(path.read_text(encoding="utf-8-sig"))
     cfg.horario_atualizacao = dados.get("horario_atualizacao", cfg.horario_atualizacao)
     cfg.porta = dados.get("porta", cfg.porta)
+    colunas = dados.get("colunas")
+    if isinstance(colunas, list) and all(isinstance(c, str) for c in colunas):
+        cfg.colunas = colunas
     return cfg
 
 
 def save_config(cfg: Config, path: Path | None = None) -> None:
     path = path or cfg.data_dir / "config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    dados = {"horario_atualizacao": cfg.horario_atualizacao, "porta": cfg.porta}
+    dados = {"horario_atualizacao": cfg.horario_atualizacao, "porta": cfg.porta, "colunas": cfg.colunas}
     path.write_text(json.dumps(dados, indent=2), encoding="utf-8")
