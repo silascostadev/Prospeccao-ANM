@@ -52,6 +52,7 @@ from prospec.dominio.validade import Selo
 from prospec.exportar import documento_titular, texto_arrendatario
 from prospec.exportar.excel import gerar_excel
 from prospec.exportar.kmz import gerar_kmz
+from prospec.ordem_colunas import normalizar_colunas
 from prospec.salvas import mudancas as mod_mudancas
 from prospec.salvas.mudancas import Mudancas, comparar
 from prospec.salvas.store import Store
@@ -144,6 +145,10 @@ class OrdemIn(_Modelo):
     desc: bool = False
 
 
+class ColunasIn(_Modelo):
+    colunas: list[ColunaOrdem] = Field(max_length=50)
+
+
 class PesquisaIn(_Modelo):
     filtros: FiltrosIn | None = None
     obra: ObraIn | None = None
@@ -170,6 +175,7 @@ class ExportarIn(_Modelo):
     obra: ObraIn | None = None
     processos: list[str] | None = Field(None, max_length=1_000_000)
     ordem: OrdemIn | None = None
+    colunas: list[ColunaOrdem] | None = Field(None, max_length=50)
 
 
 class BuscaIn(_Modelo):
@@ -702,6 +708,22 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
             estado.marcar_tarefa(True)
         return {"horario_atualizacao": cfg.horario_atualizacao}
 
+    @app.get("/api/colunas")
+    def ler_colunas():
+        return {"colunas": normalizar_colunas(cfg.colunas)}
+
+    @app.put("/api/colunas")
+    def gravar_colunas(corpo: ColunasIn):
+        # rota própria: a de /api/config reagenda a tarefa do Windows
+        with estado.trava_config:
+            lista = normalizar_colunas(corpo.colunas)
+            try:
+                save_config(dataclasses.replace(cfg, colunas=lista))
+            except OSError as e:
+                raise HTTPException(500, f"A ordem das colunas não pôde ser gravada ({e}).")
+            cfg.colunas = lista
+        return {"colunas": lista}
+
     @app.post("/api/atualizar", status_code=202)
     def atualizar_agora():
         if not estado.disparar_atualizacao():
@@ -918,7 +940,7 @@ def create_app(cfg: Config, atualizar_ao_iniciar: bool = True,
     @app.post("/api/exportar/excel")
     def exportar_excel(corpo: ExportarIn):
         linhas, obra, _ = _linhas_exportar(corpo, None)
-        return _anexo(gerar_excel(linhas, com_distancia=obra is not None), "xlsx", MIME_XLSX)
+        return _anexo(gerar_excel(linhas, com_distancia=obra is not None, colunas=corpo.colunas), "xlsx", MIME_XLSX)
 
     @app.post("/api/exportar/kmz")
     def exportar_kmz(corpo: ExportarIn):

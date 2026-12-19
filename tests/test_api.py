@@ -18,6 +18,7 @@ from openpyxl import load_workbook
 import prospec.agendador
 import prospec.atualizar
 from prospec.config import Config, load_config
+from prospec.ordem_colunas import CHAVES_PADRAO
 from prospec.salvas.mudancas import FotoLinha
 from prospec.salvas.store import Store
 from prospec.web import app as modulo_app
@@ -433,6 +434,47 @@ def test_exportar_excel_selecionados_e_ordem(client):
     r = client.post("/api/exportar/excel", json={"filtros": {}, "obra": None, "processos": None,
                                                  "ordem": {"coluna": "area_ha", "desc": False}})
     assert [l[0] for l in _linhas_excel(r.content)[1:]] == ["999005/2018", "999003/2015", "999001/2010"]
+
+
+def _uf_na_frente():
+    return ["uf", "processo", *(c for c in CHAVES_PADRAO if c not in ("uf", "processo"))]
+
+
+def test_exportar_excel_na_ordem_das_colunas(client):
+    r = client.post("/api/exportar/excel", json={"filtros": {}, "obra": None, "processos": None,
+                                                 "colunas": _uf_na_frente()})
+    assert r.status_code == 200, r.text
+    assert _linhas_excel(r.content)[0][:2] == ("UF", "Processo")
+
+
+def test_colunas_padrao_e_gravacao(client, pasta):
+    assert client.get("/api/colunas").json()["colunas"][0] == "processo"
+    r = client.put("/api/colunas", json={"colunas": [*_uf_na_frente(), "uf"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["colunas"][:3] == ["uf", "processo", "fase"] and len(r.json()["colunas"]) == 14
+    assert client.get("/api/colunas").json() == r.json()
+    assert load_config(pasta / "config.json").colunas == r.json()["colunas"]
+
+
+def test_colunas_chave_desconhecida(client):
+    assert client.put("/api/colunas", json={"colunas": ["nada"]}).status_code == 422
+
+
+def test_colunas_falha_ao_gravar(client, monkeypatch):
+    def falha(*a, **k):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(modulo_app, "save_config", falha)
+    r = client.put("/api/colunas", json={"colunas": ["uf"]})
+    assert r.status_code == 500 and "disco cheio" in r.json()["detail"]
+    assert client.get("/api/colunas").json()["colunas"][0] == "processo"
+
+
+def test_put_config_mantem_colunas(client, pasta, monkeypatch):
+    monkeypatch.setattr(prospec.agendador, "registrar_tarefa", lambda cfg: None)
+    client.put("/api/colunas", json={"colunas": _uf_na_frente()})
+    client.put("/api/config", json={"horario_atualizacao": "18:30"})
+    assert load_config(pasta / "config.json").colunas[0] == "uf"
 
 
 def test_exportar_kmz(client):

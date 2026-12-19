@@ -15,6 +15,7 @@ from prospec.busca.filtros import Filtros, Obra
 from prospec.busca.geo import distancia_km
 from prospec.busca.servico import Linha, geometrias, pesquisar
 from prospec.exportar.excel import COLUNAS_EXCEL, gerar_excel
+from prospec.ordem_colunas import CHAVES_PADRAO
 from prospec.exportar.kmz import gerar_kmz
 
 K = "{http://www.opengis.net/kml/2.2}"
@@ -95,6 +96,28 @@ def test_excel_com_distancia():
     c = _como_dict(ws)["Distância da obra (km)"]
     assert c.value == pytest.approx(12.44) and c.number_format == "#,##0.0"
     assert ws.auto_filter.ref == "A1:N2"
+
+
+def _na_frente(*chaves):
+    """Ordem completa (como a tela manda) com `chaves` no começo."""
+    return [*chaves, *(c for c in CHAVES_PADRAO if c not in chaves)]
+
+
+def test_excel_na_ordem_pedida():
+    ws = _planilha(gerar_excel([_linha(uf="MG", area_ha=48.9)], com_distancia=False,
+                               colunas=_na_frente("uf", "distancia_km", "area_ha", "processo")))
+    cab = [c.value for c in ws[1]]
+    assert cab[:3] == ["UF", "Área (ha)", "Processo"]
+    assert "Distância da obra (km)" not in cab and len(cab) == 13
+    linha = list(ws.iter_rows(min_row=2, values_only=True))[0]
+    assert linha[0] == "MG" and linha[1] == 48.9
+
+
+def test_excel_formato_segue_a_coluna():
+    wb = load_workbook(io.BytesIO(gerar_excel([_linha(area_ha=48.9)], com_distancia=False,
+                                              colunas=_na_frente("area_ha"))))
+    assert wb.active["A2"].number_format == "#,##0.00"
+    assert wb.active.column_dimensions["A"].width == 12
 
 
 def test_excel_sem_linhas():
