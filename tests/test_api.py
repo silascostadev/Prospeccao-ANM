@@ -464,10 +464,11 @@ def test_colunas_falha_ao_gravar(client, monkeypatch):
     def falha(*a, **k):
         raise OSError("disco cheio")
 
+    antes = client.put("/api/colunas", json={"colunas": _uf_na_frente()}).json()
     monkeypatch.setattr(modulo_app, "save_config", falha)
-    r = client.put("/api/colunas", json={"colunas": ["uf"]})
+    r = client.put("/api/colunas", json={"colunas": list(reversed(CHAVES_PADRAO))})
     assert r.status_code == 500 and "disco cheio" in r.json()["detail"]
-    assert client.get("/api/colunas").json()["colunas"][0] == "processo"
+    assert client.get("/api/colunas").json() == antes
 
 
 def test_put_config_mantem_colunas(client, pasta, monkeypatch):

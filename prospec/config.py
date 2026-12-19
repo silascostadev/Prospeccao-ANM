@@ -42,4 +42,11 @@ def save_config(cfg: Config, path: Path | None = None) -> None:
     path = path or cfg.data_dir / "config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     dados = {"horario_atualizacao": cfg.horario_atualizacao, "porta": cfg.porta, "colunas": cfg.colunas}
-    path.write_text(json.dumps(dados, indent=2), encoding="utf-8")
+    # grava ao lado e troca: uma falha no meio (disco cheio, queda) não deixa o config.json cortado,
+    # que impediria o programa de abrir
+    temporario = path.with_name(path.name + ".tmp")
+    try:
+        temporario.write_text(json.dumps(dados, indent=2), encoding="utf-8")
+        os.replace(temporario, path)
+    finally:
+        temporario.unlink(missing_ok=True)

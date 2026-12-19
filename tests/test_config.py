@@ -57,3 +57,21 @@ def test_config_antigo_sem_colunas(tmp_path):
     caminho = tmp_path / "config.json"
     caminho.write_text(json.dumps({"horario_atualizacao": "06:00"}), encoding="utf-8")
     assert load_config(caminho).colunas is None
+
+
+def test_gravacao_que_falha_no_meio_nao_estraga_o_config(tmp_path, monkeypatch):
+    caminho = tmp_path / "config.json"
+    save_config(Config(data_dir=tmp_path, horario_atualizacao="05:30"), caminho)
+    antes = caminho.read_bytes()
+    escrever = Path.write_text
+
+    def disco_cheio(self, texto, *a, **k):
+        escrever(self, texto[:5], *a, **k)
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(Path, "write_text", disco_cheio)
+    with pytest.raises(OSError):
+        save_config(Config(data_dir=tmp_path, colunas=["uf"]), caminho)
+
+    assert caminho.read_bytes() == antes
+    assert list(tmp_path.iterdir()) == [caminho]  # sem sobra de arquivo temporário
