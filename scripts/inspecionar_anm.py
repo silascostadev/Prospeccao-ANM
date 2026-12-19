@@ -1,4 +1,4 @@
-"""Inspeção dos dados abertos reais da ANM (Tarefa 1 - descoberta).
+"""Inspeção dos dados abertos reais da ANM.
 
 Uso (PowerShell):
     C:\\ProspeccaoANM\\venv\\Scripts\\python.exe -I scripts\\inspecionar_anm.py C:\\ProspeccaoANM\\dados\\descoberta
@@ -8,7 +8,7 @@ O script:
   1. extrai cada zip numa pasta nova e vazia (sigmine/, scm/) se ela ainda não existir;
   2. transcodifica os .txt do SCM (Windows-1252) para UTF-8 em scm_utf8/;
   3. lista arquivos, colunas, 5 linhas de exemplo e contagens de valores distintos;
-  4. imprime as evidências usadas em docs/superpowers/specs/anm-dados-reais.md.
+  4. imprime as evidências usadas em docs/dados-anm.md.
 
 Os arquivos baixados são tratados como dados não confiáveis: nada deles é
 executado, e nomes de pessoas e CPF/CNPJ são mascarados na saída.

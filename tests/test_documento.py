@@ -3,7 +3,7 @@ from prospec.dominio.documento import formatar_documento
 
 def test_cnpj_pontuado():
     assert formatar_documento("12345678000199") == "12.345.678/0001-99"
-    assert formatar_documento("00394452000103") == "00.394.452/0001-03"
+    assert formatar_documento("33444555000166") == "33.444.555/0001-66"
 
 
 def test_cpf_mascarado_e_outros_ficam_como_estao():

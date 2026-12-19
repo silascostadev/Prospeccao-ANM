@@ -1,6 +1,10 @@
-.superpowers/
 __pycache__/
 *.duckdb
 *.sqlite
 *.egg-info/
 .pytest_cache/
+.venv/
+venv/
+.env
+.vscode/
+.idea/

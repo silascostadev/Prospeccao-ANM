@@ -1,7 +1,7 @@
 // Estado compartilhado entre as abas (Pesquisa, Mapa, Buscas salvas).
 //
 // - `criterios` são os filtros + a obra da pesquisa em vigor. A aba Pesquisa edita os filtros; a aba
-//   Mapa (Tarefa 11) define a obra; abrir uma busca salva troca os dois de uma vez.
+//   Mapa define a obra; abrir uma busca salva troca os dois de uma vez.
 // - `busca` é a busca salva em exibição ({id, nome}) ou null. Mudar os critérios à mão sai dela.
 // - Quem quiser reagir usa ouvir('criterios', fn) / ouvir('aba', fn) / ouvir('opcoes', fn) /
 //   ouvir('buscas', fn) / ouvir('status', fn).

@@ -1,7 +1,7 @@
 """Nomes REAIS dos arquivos e colunas dos dados abertos da ANM.
 
 Verificados nos arquivos baixados em 13/12/2026. As evidências estão em
-docs/superpowers/specs/anm-dados-reais.md. O restante do código usa só estas
+docs/dados-anm.md. O restante do código usa só estas
 constantes, nunca nomes digitados à mão.
 
 Convenção: os conjuntos SITUACOES_*, TIPO_RELACAO_* guardam as DESCRIÇÕES das
@@ -202,12 +202,12 @@ SCM_COLUNAS_OBRIGATORIAS: dict[str, tuple[str, ...]] = {
 }
 
 # =============================================================================
-# Regras de domínio (CONFIRMADAS pelo usuário em 13/12/2026, Tarefa 1 passo 4)
+# Regras de domínio (CONFIRMADAS pelo usuário em 13/12/2026)
 # =============================================================================
 # Situação do título (SituacaoDocumentoLegal.DSSituacaoDocumentoLegal).
 # Cada linha de ProcessoTitulo é um ATO; a situação diz que ato é. Atos positivos
 # trazem o vencimento vigente. Na dúvida, fora de vigor.
-# Também confirmado (implementar na Tarefa 2): se o ato mais recente do processo
+# Também confirmado: se o ato mais recente do processo
 # (por DTPublicacao) está fora de vigor, o processo não tem título em vigor.
 SITUACOES_EM_VIGOR: frozenset[str] = frozenset({
     "Outorgado",  # id 1

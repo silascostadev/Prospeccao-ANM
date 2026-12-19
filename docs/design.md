@@ -1,9 +1,8 @@
 # Prospecção ANM — Design do webapp
 
 Data: 13/12/2026 · Status: aprovado pelo usuário em 13/12/2026
-Esboço visual aprovado: `.superpowers/brainstorm/esboco-telas-v2.html`. O horário 06:00 que aparece no esboço é só ilustrativo; o padrão é o da §9.
 
-> **Decisões que tomei por conta própria. Confira antes de aprovar:**
+> **Principais decisões:**
 > 1. Cobertura do Brasil inteiro, **só processos ativos**. Processos inativos não entram.
 > 2. Atualização às **07:00** pelo Agendador de Tarefas do Windows, com horário configurável. Se o PC estava desligado nesse horário, o app atualiza ao abrir.
 > 3. Com vários títulos em vigor, o selo usa o **mais recente** pela data de publicação.
@@ -218,7 +217,7 @@ Também foi descartado "raspar" as telas do site da ANM: é frágil, e os dados 
 - Distância em linha reta.
 - Atualização diária mostrando o que mudou.
 - Excel só pelo botão.
-- O esboço v2 define o layout, as colunas e o balão do mapa.
+- Um esboço visual aprovado definiu o layout, as colunas e o balão do mapa.
 
 **Minhas decisões, marcadas para revisão:**
 

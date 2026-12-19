@@ -4,7 +4,7 @@ import pytest
 
 from prospec.dominio.dou import Evento, eh_publicacao_dou, ultima_publicacao_dou
 
-# Descrições reais de Evento.DSEvento (docs/superpowers/specs/anm-dados-reais.md)
+# Descrições reais de Evento.DSEvento (docs/dados-anm.md)
 PUBL = [
     "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL",
     "REQ LICEN/EXIGÊNCIA PUBL - PRAZO 30 DIAS",

@@ -7,7 +7,6 @@
   aberta no navegador não consegue usar a API.
 - Erros sempre como {"detail": "<mensagem em português>"}.
 
-O contrato de cada rota está no relatório da Tarefa 9 (.superpowers/sdd/.../task-9-report.md).
 """
 from __future__ import annotations
 

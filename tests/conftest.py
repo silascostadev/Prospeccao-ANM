@@ -1,7 +1,7 @@
 """Fixtures compartilhadas.
 
 `zips_exemplo` é uma fábrica: `zips_exemplo()` devolve `(BRASIL.zip, microdados-scm.zip)` mínimos,
-com o mesmo layout dos arquivos reais (docs/superpowers/specs/anm-dados-reais.md). Pessoas,
+com o mesmo layout dos arquivos reais (docs/dados-anm.md). Pessoas,
 números de processo e textos livres são inventados; os IDs de domínio são os reais.
 
 Parâmetros da fábrica (para simular quebra de formato):
@@ -129,7 +129,7 @@ IDPessoa;NRCPFCNPJ;TPPessoa;NMPessoa
 99000006;***000111**;F;ANTIGO TITULAR
 99000007;***111222**;F;ZÉ DA SILVA<81>
 99000008;11222333000144;J;BRITAS ARRENDA LTDA
-99000010;00394452000103;J;11º BATALHÃO DE ENGENHARIA E CONSTRUÇÃO
+99000010;33444555000166;J;11º BATALHÃO DE ENGENHARIA E CONSTRUÇÃO
 99000011;55666777000188;J;CONSTRUTORA TOMAZ LTDª
 99000012;44555666000177;J;MINERAÇÃO SERRA D´AGUA LTDA
 """,

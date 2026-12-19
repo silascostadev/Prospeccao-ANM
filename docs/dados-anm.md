@@ -380,20 +380,20 @@ Contagem: processos ativos com a substância vigente (SCM) / processos no SIGMIN
    `CADU CONCESSÃO CADUCADA/DECAÍDA/REVOGADA` (`Caduco/decaído/revogado`). Só contando títulos em vigor, o
    selo usaria a concessão. Em 13/12/2026: 201 processos ativos têm como título mais recente um ato fora de
    vigor; em 1 deles há título em vigor anterior com vencimento ≥ hoje (daria `Válido` indevido).
-   **Regra confirmada pelo usuário (13/12/2026), a implementar na Tarefa 2:** se o ato mais recente do
+   **Regra confirmada pelo usuário (13/12/2026):** se o ato mais recente do
    processo (por `DTPublicacao`) está fora de vigor, o processo não tem título em vigor.
 2. **Títulos em vigor sem vencimento que não são lavra.** Simulação com a classificação confirmada (título
    em vigor mais recente por `DTPublicacao`, processos ativos): Alvará de Pesquisa `Concedido (anterior à
    carga)` sem vencimento → `Sem vencimento` em 2.802 processos; `***`/`Renovado` sem vencimento em 443.
    Portarias de Lavra sem vencimento (10.946 + 3.373 + 1.143) são o caso esperado de `Sem vencimento`.
    71.534 processos ativos ficam `Sem título`.
-3. Empates de `DTPublicacao` entre títulos do mesmo processo são possíveis; definir desempate na Tarefa 2.
+3. Empates de `DTPublicacao` entre títulos do mesmo processo são possíveis.
 4. SIGMINE: unir polígonos por `DSProcesso`, `make_valid` nas 499 inválidas, descartar Z.
 5. `DSPublicacaoDOU` só existe a partir de 2008; antes disso a publicação depende só de `\bPUBL\b`.
 
 ---
 
-## 7. Carga real (Tarefa 4, 13/12/2026)
+## 7. Carga real (13/12/2026)
 
 `construir_base(BRASIL.zip, microdados-scm.zip, teste.duckdb, hoje=13/12/2026)` com os zips acima,
 num PC Windows 11 de 14 GB:
