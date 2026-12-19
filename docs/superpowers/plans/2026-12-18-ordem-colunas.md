@@ -45,7 +45,7 @@ Testes (PowerShell): `C:\ProspeccaoANM\venv\Scripts\python -m pytest -q`, abrevi
 
 ---
 
-### Tarefa 1: Normalização e gravação no `config.json`
+### Task 1: Normalização e gravação no `config.json`
 
 **Arquivos:**
 - Criar: `prospec/ordem_colunas.py`
@@ -121,7 +121,7 @@ def test_config_antigo_sem_colunas(tmp_path):
 
 ---
 
-### Tarefa 2: API `/api/colunas` e Excel na ordem pedida
+### Task 2: API `/api/colunas` e Excel na ordem pedida
 
 **Arquivos:**
 - Modificar: `prospec/web/app.py`, `prospec/exportar/excel.py`
@@ -218,7 +218,7 @@ def test_exportar_excel_na_ordem_das_colunas(client):
 
 ---
 
-### Tarefa 3: Tela — arrastar, voltar ao padrão, exportar na ordem
+### Task 3: Tela — arrastar, voltar ao padrão, exportar na ordem
 
 **Arquivos:**
 - Modificar: `prospec/web/static/js/estado.js`, `prospec/web/static/js/pesquisa.js`,
