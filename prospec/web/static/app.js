@@ -6,7 +6,7 @@
 //   js/mapa.js     aba Mapa / Raio da obra (Leaflet carregado só quando a aba abre)
 //   js/salvas.js   aba Buscas salvas    js/configuracoes.js  horário, "Atualizar agora", grupos
 import { $, el, api, fmtData, fmtHora, fmtInt, hojeIso, diasEntre, tipoAviso } from './js/comum.js';
-import { estado, ouvir, emitir, mostrarAba } from './js/estado.js';
+import { estado, ouvir, emitir, mostrarAba, definirColunas } from './js/estado.js';
 import { definirOpcoes } from './js/filtros.js';
 import { iniciarPesquisa, carregarBuscas } from './js/pesquisa.js';
 import { iniciarMapa } from './js/mapa.js';
@@ -175,6 +175,9 @@ setInterval(conferirDia, 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) conferirDia(); });
 
 iniciarPesquisa();
+api.get('/api/colunas')
+  .then((r) => definirColunas(r.colunas, { gravar: false }))
+  .catch((e) => console.warn('ordem das colunas não lida; fica a original', e));
 iniciarMapa();
 iniciarSalvas();
 iniciarConfiguracoes();

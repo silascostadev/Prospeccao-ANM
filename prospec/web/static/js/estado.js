@@ -6,6 +6,22 @@
 // - Quem quiser reagir usa ouvir('criterios', fn) / ouvir('aba', fn) / ouvir('opcoes', fn) /
 //   ouvir('buscas', fn) / ouvir('status', fn).
 
+import { api, mostrarAviso } from './comum.js';
+
+// mesma ordem e mesma regra de prospec/ordem_colunas.py
+export const CHAVES_PADRAO = ['processo', 'fase', 'selo', 'vencimento', 'dou_data', 'substancias', 'usos', 'area_ha',
+  'titular', 'titular_doc', 'arrendatario', 'municipios', 'uf', 'distancia_km'];
+
+/** Todas as chaves, uma vez cada, na ordem de `lista`; a que falta entra depois da que a precede no padrão. */
+export function normalizarColunas(lista) {
+  const ordem = [...new Set((lista || []).filter((c) => CHAVES_PADRAO.includes(c)))];
+  if (!ordem.length) return [...CHAVES_PADRAO];
+  CHAVES_PADRAO.forEach((chave, i) => {
+    if (!ordem.includes(chave)) ordem.splice(i ? ordem.indexOf(CHAVES_PADRAO[i - 1]) + 1 : 0, 0, chave);
+  });
+  return ordem;
+}
+
 export const SELOS = ['Válido', 'Sem vencimento', 'Vencido', 'Sem título'];
 export const SELOS_PADRAO = ['Válido', 'Sem vencimento'];
 
@@ -52,6 +68,7 @@ export const estado = {
   filtros: filtrosPadrao(),
   obra: null,                // {lat, lon, raio_km, nome?} ou null (nome = endereço escolhido, só rótulo)
   busca: null,               // {id, nome} da busca salva em exibição, ou null
+  colunas: [...CHAVES_PADRAO], // ordem das colunas na tabela e no Excel
   aba: 'pesquisa',
 };
 
@@ -80,6 +97,18 @@ export function definirCriterios({ filtros, obra, busca = null } = {}) {
 /** Corpo {filtros, obra} para /api/pesquisar, /api/geojson e exportações. */
 export function corpoCriterios() {
   return { filtros: estado.filtros, obra: estado.obra };
+}
+
+/** Troca a ordem das colunas. `gravar: false` só na carga (a ordem acabou de vir do servidor). */
+export async function definirColunas(lista, { gravar = true } = {}) {
+  estado.colunas = normalizarColunas(lista);
+  emitir('colunas', estado.colunas);
+  if (!gravar) return;
+  try {
+    await api.put('/api/colunas', { colunas: estado.colunas });
+  } catch (e) {
+    mostrarAviso('erro', `A ordem das colunas não pôde ser gravada: ${e.message} Ela vale só até recarregar a página.`, 8000);
+  }
 }
 
 export function mostrarAba(aba) {

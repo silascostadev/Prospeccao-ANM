@@ -108,6 +108,9 @@ th { position: sticky; top: 0; z-index: 1; background: #eef2f5; text-align: left
      white-space: nowrap; user-select: none; }
 th.ord { cursor: pointer; }
 th.ord:hover { background: #e1e8ee; }
+th.arrastando { opacity: .5; }
+th.solta-antes { box-shadow: inset 3px 0 0 #1d4ed8; }
+th.solta-depois { box-shadow: inset -3px 0 0 #1d4ed8; }
 th .seta { color: #1d4ed8; margin-left: 3px; }
 td { padding: 6px 7px; border-bottom: 1px solid #eef1f3; white-space: nowrap; }
 td.num, th.num { text-align: right; }

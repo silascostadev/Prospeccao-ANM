@@ -1,6 +1,6 @@
 // Aba Pesquisa: tabela de resultados, seleção, exportações, faixa de mudanças da busca salva.
 import { $, el, api, fmtInt, fmtArea, fmtKm, fmtData, fmtDiaMes, fmtProcesso, tagSelo, hojeIso, diasEntre, mostrarAviso } from './comum.js';
-import { estado, ouvir, emitir, definirCriterios, mostrarAba } from './estado.js';
+import { estado, ouvir, emitir, definirCriterios, mostrarAba, definirColunas, CHAVES_PADRAO } from './estado.js';
 import { iniciarFiltros, lerFiltros, escreverFiltros, limparFiltros, mesmosFiltros } from './filtros.js';
 import { abrirDetalhes, definirAcaoKmz } from './detalhes.js';
 import { baixarExcel, baixarKmz, exportando } from './exportar.js';
@@ -121,6 +121,7 @@ function desenhar() {
   desenharTabela();
   desenharContador();
   desenharPaginacao();
+  $('b-colunas-padrao').classList.toggle('hidden', estado.colunas.join() === CHAVES_PADRAO.join());
 }
 
 function desenharContador() {
@@ -175,15 +176,59 @@ function cabecalho(colunas, linhas) {
   caixa.indeterminate = marcadas > 0 && marcadas < linhasSelecionaveis.length;
   return el('tr', {}, el('th', {}, caixa), colunas.map((c) => {
     const ativa = st.ordem?.coluna === c.ordem;
-    return el('th', {
-      class: `ord ${c.classe === 'num' ? 'num' : ''}`, title: 'Clique para ordenar',
+    const th = el('th', {
+      class: `ord ${c.classe === 'num' ? 'num' : ''}`, title: 'Clique para ordenar; arraste para mudar a coluna de lugar',
+      draggable: 'true',
       onclick: () => {
         st.ordem = ativa ? { coluna: c.ordem, desc: !st.ordem.desc } : { coluna: c.ordem, desc: false };
         st.pagina = 1;
         pesquisar();
       },
     }, c.titulo, ativa ? el('span', { class: 'seta' }, st.ordem.desc ? '▼' : '▲') : null);
+    tornarArrastavel(th, c.ordem);
+    return th;
   }), el('th', {}, ''));
+}
+
+// ------------------------------------------------------------------ arrastar colunas
+let arrastada = null;  // chave da coluna sendo arrastada
+
+function limparMarcas() {
+  for (const th of $('tabela').tHead.querySelectorAll('th')) th.classList.remove('arrastando', 'solta-antes', 'solta-depois');
+}
+
+/** Metade esquerda do cabeçalho = a coluna cai antes dele; metade direita = depois. */
+function caiDepois(th, ev) {
+  const r = th.getBoundingClientRect();
+  return ev.clientX > r.left + r.width / 2;
+}
+
+function tornarArrastavel(th, chave) {
+  th.addEventListener('dragstart', (ev) => {
+    arrastada = chave;
+    ev.dataTransfer.setData('text/plain', chave);
+    ev.dataTransfer.effectAllowed = 'move';
+    th.classList.add('arrastando');
+  });
+  th.addEventListener('dragover', (ev) => {
+    if (!arrastada || arrastada === chave) return;
+    ev.preventDefault();
+    const depois = caiDepois(th, ev);
+    th.classList.toggle('solta-depois', depois);
+    th.classList.toggle('solta-antes', !depois);
+  });
+  th.addEventListener('dragleave', () => th.classList.remove('solta-antes', 'solta-depois'));
+  th.addEventListener('dragend', () => { arrastada = null; limparMarcas(); });
+  th.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    const origem = arrastada;
+    arrastada = null;
+    limparMarcas();
+    if (!origem || origem === chave) return;
+    const nova = estado.colunas.filter((c) => c !== origem);
+    nova.splice(nova.indexOf(chave) + (caiDepois(th, ev) ? 1 : 0), 0, origem);
+    if (nova.join() !== estado.colunas.join()) definirColunas(nova);
+  });
 }
 
 function desenharTabela() {
@@ -197,7 +242,8 @@ function desenharTabela() {
     vazio.classList.remove('hidden');
     return;
   }
-  const colunas = COLUNAS.filter((c) => !c.soComObra || r.com_distancia);
+  const colunas = estado.colunas.map((chave) => COLUNAS.find((c) => c.ordem === chave))
+    .filter((c) => !c.soComObra || r.com_distancia);
   tabela.tHead.replaceChildren(cabecalho(colunas, r.linhas));
   tabela.tBodies[0].replaceChildren(...r.linhas.map((l) => {
     const pode = l.na_base !== false;
@@ -417,6 +463,8 @@ export function iniciarPesquisa() {
     baixarKmz(s.processos, s);
   });
   $('b-mapa').addEventListener('click', () => mostrarAba('mapa'));
+  $('b-colunas-padrao').addEventListener('click', () => definirColunas(CHAVES_PADRAO));
+  ouvir('colunas', desenhar);
 
   // filtros/obra/busca mudaram: seleção zerada, página 1
   ouvir('criterios', () => {

@@ -23,6 +23,7 @@ async function exportar(tipo, { processos, n, ordem }, onde) {
   }, 1000);
   try {
     const corpo = { filtros: estado.filtros, obra: estado.obra, processos, ordem: ordem || null };
+    if (tipo === 'excel') corpo.colunas = estado.colunas;
     const arq = await api.baixar(`/api/exportar/${tipo}`, corpo, `prospeccao.${tipo === 'excel' ? 'xlsx' : 'kmz'}`);
     aviso.fechar();
     mostrarAviso('info', `Arquivo ${arq} baixado (${qtd}).`, 8000, onde);
